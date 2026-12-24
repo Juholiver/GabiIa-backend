@@ -6,7 +6,7 @@ Ponto de entrada da API. Configura logging, CORS e registra as rotas.
 from fastapi import FastAPI
 
 from app.api.deps import get_app_name
-from app.api.routes import health, providers
+from app.api.routes import chat, health, providers
 from app.core.config import settings
 from app.core.logging import setup_logging
 from app.core.security import setup_cors
@@ -17,7 +17,7 @@ app = FastAPI(
     title="Gabizinha AI Backend",
     description=(
         "Backend do assistente pessoal Gabizinha AI para Android. "
-        "Fase 2: provedores de IA (NVIDIA e Ollama)."
+        "Fase 3: chat e agent orchestrator."
     ),
     version="0.1.0",
     docs_url="/docs",
@@ -28,6 +28,7 @@ setup_cors(app)
 
 app.include_router(health.router, prefix=settings.API_PREFIX)
 app.include_router(providers.router, prefix=settings.API_PREFIX)
+app.include_router(chat.router, prefix=settings.API_PREFIX)
 
 
 @app.get("/", include_in_schema=False)

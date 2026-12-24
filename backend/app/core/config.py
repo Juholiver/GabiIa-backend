@@ -31,6 +31,13 @@ class Settings(BaseSettings):
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = ""
 
+    # Limites de chat (Fase 3)
+    CHAT_MAX_INPUT_TOKENS: int = 4000
+    CHAT_MAX_OUTPUT_TOKENS: int = 2000
+    CHAT_TIMEOUT_SECONDS: float = 60.0
+    CHAT_MAX_TOOL_CYCLES: int = 5
+    CHAT_TEMPERATURE: float = 0.7
+
     @property
     def cors_origins_list(self) -> list[str]:
         """Retorna as origens CORS como lista, ignorando entradas vazias."""
