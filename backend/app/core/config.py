@@ -54,5 +54,10 @@ class Settings(BaseSettings):
         """Retorna a lista de ferramentas autorizadas, ignorando entradas vazias."""
         return [tool.strip() for tool in self.ALLOWED_TOOLS.split(",") if tool.strip()]
 
+    # Limites de tool calling (Fase 5)
+    TOOL_MAX_CALLS_PER_TURN: int = 5
+    TOOL_MAX_EXECUTION_SECONDS: float = 30.0
+    TOOL_MAX_RETURN_CHARS: int = 2000
+
 
 settings = Settings()

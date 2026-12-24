@@ -10,6 +10,7 @@ from app.api.routes import chat, health, providers, skills
 from app.core.config import settings
 from app.core.logging import setup_logging
 from app.core.security import setup_cors
+from app.tools import setup_tool_registry
 
 setup_logging()
 
@@ -17,7 +18,7 @@ app = FastAPI(
     title="Gabizinha AI Backend",
     description=(
         "Backend do assistente pessoal Gabizinha AI para Android. "
-        "Fase 4: Skills engine (news, research)."
+        "Fase 5: Tool Registry e tool calling."
     ),
     version="0.1.0",
     docs_url="/docs",
@@ -25,6 +26,9 @@ app = FastAPI(
 )
 
 setup_cors(app)
+
+# Configura o ToolRegistry com ferramentas built-in e armazena no estado da app
+app.state.tool_registry = setup_tool_registry()
 
 app.include_router(health.router, prefix=settings.API_PREFIX)
 app.include_router(providers.router, prefix=settings.API_PREFIX)

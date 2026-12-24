@@ -14,6 +14,7 @@ from app.providers.base import AIProvider
 from app.providers.registry import get_provider
 from app.schemas.skill import SkillDetail
 from app.skills.registry import SkillRegistry
+from app.tools.registry import ToolRegistry
 
 
 class SkillEngine:
@@ -23,10 +24,15 @@ class SkillEngine:
         self,
         provider: AIProvider | None = None,
         registry: SkillRegistry | None = None,
+        tool_registry: ToolRegistry | None = None,
     ) -> None:
         self._provider = provider or get_provider()
         self._registry = registry or SkillRegistry()
-        self._orchestrator = AgentOrchestrator(provider=self._provider)
+        self._tool_registry = tool_registry
+        self._orchestrator = AgentOrchestrator(
+            provider=self._provider,
+            tool_registry=self._tool_registry,
+        )
 
     @property
     def provider_name(self) -> str:

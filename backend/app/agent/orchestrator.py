@@ -1,20 +1,22 @@
-"""Agent Orchestrator (Fase 3).
+"""Agent Orchestrator (Fase 5).
 
 Recebe a mensagem do usuário, monta o contexto com a personalidade do
-Gabizinha, chama o provedor de IA e retorna a resposta.
-
-Nesta fase o orchestrator executa apenas resposta direta (sem tool calling
-real). A estrutura para tool calling fica preparada para a Fase 5.
+Gabizinha, chama o provedor de IA e integra tool calling com o
+ToolRegistry. Suporta múltiplos ciclos de execução de ferramentas por
+turno, com limite configurável.
 """
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Any
 
 from app.core.config import settings
 from app.providers.base import AIProvider, AIProviderError
 from app.providers.registry import get_provider
+from app.tools.base import ToolError, ToolResult
+from app.tools.registry import ToolRegistry
 
 # Personalidade do Gabizinha em português brasileiro.
 # Configurável via variável de ambiente futuramente; não é excessivamente rígida.
@@ -25,6 +27,15 @@ Seja educada, objetiva e ajude o usuário com suas dúvidas e tarefas.
 Não invente informações. Se não souber algo, diga honestamente que não sabe.
 Responda sempre em português brasileiro, a menos que o usuário peça outro idioma.
 """
+
+# Padrão para detectar solicitações de chamada de ferramenta na resposta do modelo.
+# Formato esperado:
+#   TOOL_CALL: nome_da_ferramenta
+#   ARGUMENTS: {"chave": "valor"}
+TOOL_CALL_PATTERN = re.compile(
+    r"TOOL_CALL:\s*([a-zA-Z0-9_-]+)\s*\n\s*ARGUMENTS:\s*(\{.*?\})",
+    re.DOTALL,
+)
 
 
 class OrchestratorError(Exception):
@@ -49,9 +60,11 @@ class AgentOrchestrator:
     def __init__(
         self,
         provider: AIProvider | None = None,
+        tool_registry: ToolRegistry | None = None,
         system_prompt: str | None = None,
     ) -> None:
         self._provider = provider or get_provider()
+        self._tool_registry = tool_registry
         self._system_prompt = system_prompt or GABIZINHA_SYSTEM_PROMPT
 
     @property
@@ -64,6 +77,108 @@ class AgentOrchestrator:
         """Modelo configurado no provedor."""
         return self._provider.model
 
+    @property
+    def tool_registry(self) -> ToolRegistry | None:
+        """Registro de ferramentas disponíveis."""
+        return self._tool_registry
+
+    def _build_tools_context(self) -> str:
+        """Constrói o contexto de ferramentas para incluir no system prompt.
+
+        Lista apenas ferramentas registradas e autorizadas, com nome,
+        descrição e schema de argumentos. Não expõe handlers internos.
+        """
+        if self._tool_registry is None:
+            return ""
+
+        allowed = self._tool_registry.list_allowed_tools()
+        if not allowed:
+            return ""
+
+        lines: list[str] = [
+            "",
+            "--- Ferramentas disponíveis ---",
+            (
+                "Você pode usar as seguintes ferramentas quando necessário. "
+                "Para chamar uma ferramenta, use exatamente este formato:"
+            ),
+            "",
+            "TOOL_CALL: nome_da_ferramenta",
+            'ARGUMENTS: {"chave": "valor"}',
+            "",
+            "Ferramentas:",
+        ]
+
+        for name in allowed:
+            tool = self._tool_registry.get(name)
+            if tool is None:
+                continue
+            info = tool.info
+            lines.append(f"  - {info['name']}: {info['description']}")
+            if info["arguments_schema"]:
+                lines.append(f"    Argumentos: {info['arguments_schema']}")
+
+        lines.append("")
+        lines.append(
+            "Após receber o resultado de uma ferramenta, continue a conversa "
+            "com o usuário usando as informações obtidas."
+        )
+        return "\n".join(lines)
+
+    def _extract_tool_calls(self, content: str) -> list[dict[str, Any]]:
+        """Extrai solicitações de chamada de ferramenta da resposta do modelo.
+
+        Retorna uma lista de dicionários com 'name' e 'arguments'.
+        """
+        calls: list[dict[str, Any]] = []
+        for match in TOOL_CALL_PATTERN.finditer(content):
+            tool_name = match.group(1).strip()
+            args_str = match.group(2).strip()
+            try:
+                import json
+
+                args = json.loads(args_str)
+            except (ValueError, json.JSONDecodeError):
+                args = {}
+            calls.append(
+                {"name": tool_name, "arguments": args if isinstance(args, dict) else {}}
+            )
+        return calls
+
+    def _remove_tool_calls(self, content: str) -> str:
+        """Remove blocos TOOL_CALL/ARGUMENTS do texto de resposta."""
+        return TOOL_CALL_PATTERN.sub("", content).strip()
+
+    async def _execute_tool_call(
+        self,
+        tool_call: dict[str, Any],
+    ) -> str:
+        """Executa uma única chamada de ferramenta e retorna o resultado como texto.
+
+        Não expõe erros internos ao usuário; retorna uma mensagem amigável.
+        """
+        tool_name = tool_call.get("name", "")
+        arguments = tool_call.get("arguments", {}) or {}
+
+        if self._tool_registry is None:
+            return "Erro: registro de ferramentas não disponível."
+
+        if not self._tool_registry.is_allowed(tool_name):
+            return f"Erro: ferramenta '{tool_name}' não está autorizada."
+
+        try:
+            result: ToolResult = await self._tool_registry.execute(tool_name, arguments)
+        except ToolError as exc:
+            return f"Erro ao executar '{tool_name}': {exc}"
+        except Exception:  # noqa: BLE001
+            return f"Erro ao executar '{tool_name}': falha inesperada."
+
+        if result.success:
+            return f"Resultado de '{tool_name}': {result.data}"
+        return (
+            f"Erro ao executar '{tool_name}': {result.error or 'falha desconhecida'}."
+        )
+
     async def chat(
         self,
         user_message: str,
@@ -74,6 +189,10 @@ class AgentOrchestrator:
         timeout: float | None = None,
     ) -> dict[str, Any]:
         """Processa uma mensagem do usuário e retorna a resposta do assistente.
+
+        Suporta tool calling: se o modelo solicitar uma ferramenta, o
+        orquestrador a executa e repassa o resultado para o modelo em um
+        novo turno, até o limite de ciclos configurado.
 
         Args:
             user_message: mensagem do usuário.
@@ -112,52 +231,94 @@ class AgentOrchestrator:
         # Garante ID da conversa
         conv_id = conversation_id or str(uuid.uuid4())
 
-        # Monta mensagens com system prompt (personalidade do Gabizinha)
+        # Contexto de ferramentas (somente se houver registry configurado)
+        tools_context = self._build_tools_context()
+        system_prompt = self._system_prompt + tools_context
+
+        # Histórico de mensagens para o turno atual
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": self._system_prompt},
+            {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_message.strip()},
         ]
 
-        # Chama o provedor de IA
-        try:
-            result = await self._provider.chat_completion(
-                messages,
-                temperature=(
-                    temperature
-                    if temperature is not None
-                    else settings.CHAT_TEMPERATURE
-                ),
-                max_tokens=(
-                    max_tokens
-                    if max_tokens is not None
-                    else settings.CHAT_MAX_OUTPUT_TOKENS
-                ),
-                timeout=timeout
-                if timeout is not None
-                else settings.CHAT_TIMEOUT_SECONDS,
-            )
-        except AIProviderError as exc:
-            raise OrchestratorError(
-                f"Falha ao gerar resposta: {exc}",
-                status_code=exc.status_code or 502,
-            ) from exc
-
-        content = result.get("content", "") or ""
-        if not content.strip():
-            raise OrchestratorError(
-                "O provedor de IA não retornou conteúdo.",
-                status_code=502,
-            )
-
-        # Nesta fase não há execução de ferramentas (preparado para Fase 5).
-        # A estrutura abaixo está pronta para integrar tool calling quando disponível.
         tools_used: list[str] = []
         sources: list[str] = []
+        tool_cycles = 0
 
+        # Loop de tool calling
+        while tool_cycles < settings.CHAT_MAX_TOOL_CYCLES:
+            try:
+                result = await self._provider.chat_completion(
+                    messages,
+                    temperature=(
+                        temperature
+                        if temperature is not None
+                        else settings.CHAT_TEMPERATURE
+                    ),
+                    max_tokens=(
+                        max_tokens
+                        if max_tokens is not None
+                        else settings.CHAT_MAX_OUTPUT_TOKENS
+                    ),
+                    timeout=timeout
+                    if timeout is not None
+                    else settings.CHAT_TIMEOUT_SECONDS,
+                )
+            except AIProviderError as exc:
+                raise OrchestratorError(
+                    f"Falha ao gerar resposta: {exc}",
+                    status_code=exc.status_code or 502,
+                ) from exc
+
+            content = result.get("content", "") or ""
+            tool_calls = self._extract_tool_calls(content)
+
+            if not tool_calls:
+                # Sem solicitação de ferramenta: resposta final
+                if not content.strip():
+                    raise OrchestratorError(
+                        "O provedor de IA não retornou conteúdo.",
+                        status_code=502,
+                    )
+                return {
+                    "conversation_id": conv_id,
+                    "message": content.strip(),
+                    "provider": result.get("provider", self.provider_name),
+                    "tools_used": tools_used,
+                    "sources": sources,
+                }
+
+            # Executa as solicitações de ferramenta detectadas
+            tool_cycles += 1
+            tool_results: list[str] = []
+
+            for tool_call in tool_calls:
+                tool_name = tool_call.get("name", "")
+                if tool_name:
+                    tools_used.append(tool_name)
+                tool_result_text = await self._execute_tool_call(tool_call)
+                tool_results.append(tool_result_text)
+
+            # Adiciona a resposta do modelo (sem os blocos TOOL_CALL) e os resultados
+            # das ferramentas ao histórico para o próximo turno.
+            clean_content = self._remove_tool_calls(content)
+            if clean_content:
+                messages.append({"role": "assistant", "content": clean_content})
+
+            for tool_result_text in tool_results:
+                messages.append({"role": "tool", "content": tool_result_text})
+
+        # Se saiu do loop por limite de ciclos, retorna o que tiver
+        last_provider = (
+            result.get("provider", self.provider_name) if result else self.provider_name
+        )
         return {
             "conversation_id": conv_id,
-            "message": content.strip(),
-            "provider": result.get("provider", self.provider_name),
+            "message": (
+                "Alcancei o limite máximo de chamadas de ferramentas para esta "
+                "conversa. Aqui está o que consegui até agora."
+            ),
+            "provider": last_provider,
             "tools_used": tools_used,
             "sources": sources,
         }

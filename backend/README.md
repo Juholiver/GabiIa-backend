@@ -3,7 +3,7 @@
 Backend do assistente pessoal Gabizinha AI para Android (apenas backend nesta etapa).
 O frontend React Native será desenvolvido posteriormente e consumirá esta API REST.
 
-## Estrutura (Fase 4)
+## Estrutura (Fase 5)
 
 ```text
 backend/
@@ -12,7 +12,7 @@ backend/
 │   ├── main.py
 │   ├── core/
 │   │   ├── __init__.py
-│   │   ├── config.py      # pydantic-settings (inclui AI_PROVIDER, NVIDIA_*, OLLAMA_*, CHAT_*, SKILLS_*)
+│   │   ├── config.py      # pydantic-settings (inclui AI_PROVIDER, NVIDIA_*, OLLAMA_*, CHAT_*, SKILLS_*, TOOL_*)
 │   │   ├── logging.py     # logging configurado
 │   │   └── security.py    # CORS restrito por ambiente
 │   ├── api/
@@ -22,11 +22,11 @@ backend/
 │   │       ├── __init__.py
 │   │       ├── health.py  # GET /api/v1/health
 │   │       ├── providers.py  # GET /api/v1/providers (diagnóstico)
-│   │       ├── chat.py  # POST /api/v1/chat
+│   │       ├── chat.py  # POST /api/v1/chat (com tool calling)
 │   │       └── skills.py  # GET /api/v1/skills, GET /api/v1/skills/{name}
 │   ├── agent/
 │   │   ├── __init__.py
-│   │   └── orchestrator.py  # AgentOrchestrator + personalidade Gabizinha
+│   │   └── orchestrator.py  # AgentOrchestrator + personalidade Gabizinha + tool calling
 │   ├── providers/
 │   │   ├── __init__.py
 │   │   ├── base.py        # contrato abstrato AIProvider + AIProviderError
@@ -37,21 +37,28 @@ backend/
 │   │   ├── __init__.py
 │   │   ├── chat.py        # ChatRequest, ChatResponse, ChatMessage
 │   │   └── skill.py       # SkillInfo, SkillDetail, SkillTool
-│   └── skills/
-│       ├── __init__.py
-│       ├── engine.py      # Skill router/engine
-│       ├── loader.py      # carrega SKILL.md, valida frontmatter, previne path traversal
-│       ├── registry.py    # SkillRegistry (discovery + detalhes sob demanda)
-│       ├── validator.py   # validação de frontmatter (nome, versão, tools, allowlist)
-│       └── builtin/
-│           ├── news/SKILL.md
-│           └── research/SKILL.md
+│   ├── skills/
+│   │   ├── __init__.py
+│   │   ├── engine.py      # Skill router/engine
+│   │   ├── loader.py      # carrega SKILL.md, valida frontmatter, previne path traversal
+│   │   ├── registry.py    # SkillRegistry (discovery + detalhes sob demanda)
+│   │   ├── validator.py   # validação de frontmatter (nome, versão, tools, allowlist)
+│   │   └── builtin/
+│   │       ├── news/SKILL.md
+│   │       └── research/SKILL.md
+│   └── tools/
+│       ├── __init__.py    # setup_tool_registry()
+│       ├── base.py        # Tool (ABC), ToolResult, ToolError, ToolArguments
+│       ├── registry.py    # ToolRegistry (registro, listagem, execução validadas)
+│       ├── weather.py     # SearchWeatherTool (placeholder)
+│       └── task_reminder.py  # TaskReminderTool (placeholder)
 ├── tests/
 │   ├── __init__.py
 │   ├── test_health.py
 │   ├── test_providers.py
 │   ├── test_chat.py
-│   └── test_skills.py
+│   ├── test_skills.py
+│   └── test_tools.py
 ├── .env.example
 ├── .gitignore
 ├── requirements.txt
@@ -95,6 +102,11 @@ CHAT_TEMPERATURE=0.7
 # Skills (Fase 4)
 SKILLS_DIR=app/skills/builtin
 ALLOWED_TOOLS=search_web,search_news,search_weather,task_reminder
+
+# Limites de tool calling (Fase 5)
+TOOL_MAX_CALLS_PER_TURN=5
+TOOL_MAX_EXECUTION_SECONDS=30.0
+TOOL_MAX_RETURN_CHARS=2000
 ```
 
 - `AI_PROVIDER`: `nvidia` ou `ollama`.
@@ -102,6 +114,7 @@ ALLOWED_TOOLS=search_web,search_news,search_weather,task_reminder
 - `CHAT_*`: limites de entrada, saída, timeout, ciclos de tool calling e temperatura.
 - `SKILLS_DIR`: diretório onde os arquivos SKILL.md estão localizados.
 - `ALLOWED_TOOLS`: lista de ferramentas autorizadas para as Skills (allowlist).
+- `TOOL_*`: limites de chamadas por turno, tempo máximo de execução e tamanho de retorno.
 
 ## Pré-requisitos
 
@@ -199,13 +212,16 @@ Detalhes de uma Skill:
 Invoke-RestMethod -Uri "http://localhost:8000/api/v1/skills/news" -Method Get
 ```
 
-## Segurança das Skills (Fase 4)
+## Segurança das Skills e ferramentas (Fases 4 e 5)
 
 - Skills são arquivos Markdown com frontmatter YAML; não executam código Python.
 - Path traversal é bloqueado ao carregar arquivos SKILL.md.
 - A lista de ferramentas autorizadas (`ALLOWED_TOOLS`) é definida no backend; Skills não podem registrar ferramentas por conta própria.
 - Ferramentas não declaradas na allowlist são rejeitadas.
 - As instruções da Skill são conteúdo não confiável; são enviadas ao modelo como contexto, nunca executadas como código.
+- Tool Registry executa somente ferramentas registradas e autorizadas.
+- Argumentos de ferramentas são validados com Pydantic antes da execução.
+- Timeout de execução e tamanho de retorno são limitados.
 - Skills externas/importadas devem passar por validação e aprovação do usuário.
 
 ## Executar testes
@@ -228,8 +244,8 @@ ruff format --check .
 - [x] Fase 2 — Provedores de IA (NVIDIA e Ollama)
 - [x] Fase 3 — Chat e Agent Orchestrator
 - [x] Fase 4 — Skills engine (news, research)
-- [ ] Fase 5 — Tool Registry e tool calling (próximo passo recomendado)
-- [ ] Fase 6 — Pesquisa web e notícias
+- [x] Fase 5 — Tool Registry e tool calling
+- [ ] Fase 6 — Pesquisa web e notícias (próximo passo recomendado)
 - [ ] Fase 7 — PostgreSQL, histórico e memória
 - [ ] Fase 8 — Tarefas e lembretes
 - [ ] Fase 9 — Segurança, qualidade e observabilidade
