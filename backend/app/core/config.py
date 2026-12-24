@@ -1,0 +1,42 @@
+"""Configuração da aplicação via variáveis de ambiente.
+
+Usa pydantic-settings para leitura tipada e validada de .env / environment.
+Nunca inclua valores reais de segredos aqui.
+"""
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+
+    # Aplicação
+    APP_ENV: str = "development"
+    APP_HOST: str = "0.0.0.0"
+    APP_PORT: int = 8000
+    API_PREFIX: str = "/api/v1"
+
+    # CORS (origens separadas por vírgula)
+    CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
+
+    # Provedores de IA
+    AI_PROVIDER: str = "nvidia"
+
+    # NVIDIA API (compatível com OpenAI)
+    NVIDIA_API_KEY: str = ""
+    NVIDIA_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
+    NVIDIA_MODEL: str = ""
+
+    # Ollama (local)
+    OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OLLAMA_MODEL: str = ""
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        """Retorna as origens CORS como lista, ignorando entradas vazias."""
+        return [
+            origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()
+        ]
+
+
+settings = Settings()
