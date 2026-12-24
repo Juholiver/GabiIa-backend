@@ -38,12 +38,21 @@ class Settings(BaseSettings):
     CHAT_MAX_TOOL_CYCLES: int = 5
     CHAT_TEMPERATURE: float = 0.7
 
+    # Skills (Fase 4)
+    SKILLS_DIR: str = "app/skills/builtin"
+    ALLOWED_TOOLS: str = "search_web,search_news,search_weather,task_reminder"
+
     @property
     def cors_origins_list(self) -> list[str]:
         """Retorna as origens CORS como lista, ignorando entradas vazias."""
         return [
             origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()
         ]
+
+    @property
+    def allowed_tools_list(self) -> list[str]:
+        """Retorna a lista de ferramentas autorizadas, ignorando entradas vazias."""
+        return [tool.strip() for tool in self.ALLOWED_TOOLS.split(",") if tool.strip()]
 
 
 settings = Settings()

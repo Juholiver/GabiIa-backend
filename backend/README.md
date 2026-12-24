@@ -3,7 +3,7 @@
 Backend do assistente pessoal Gabizinha AI para Android (apenas backend nesta etapa).
 O frontend React Native será desenvolvido posteriormente e consumirá esta API REST.
 
-## Estrutura (Fase 3)
+## Estrutura (Fase 4)
 
 ```text
 backend/
@@ -12,7 +12,7 @@ backend/
 │   ├── main.py
 │   ├── core/
 │   │   ├── __init__.py
-│   │   ├── config.py      # pydantic-settings (inclui AI_PROVIDER, NVIDIA_*, OLLAMA_*, CHAT_*)
+│   │   ├── config.py      # pydantic-settings (inclui AI_PROVIDER, NVIDIA_*, OLLAMA_*, CHAT_*, SKILLS_*)
 │   │   ├── logging.py     # logging configurado
 │   │   └── security.py    # CORS restrito por ambiente
 │   ├── api/
@@ -22,7 +22,8 @@ backend/
 │   │       ├── __init__.py
 │   │       ├── health.py  # GET /api/v1/health
 │   │       ├── providers.py  # GET /api/v1/providers (diagnóstico)
-│   │       └── chat.py  # POST /api/v1/chat
+│   │       ├── chat.py  # POST /api/v1/chat
+│   │       └── skills.py  # GET /api/v1/skills, GET /api/v1/skills/{name}
 │   ├── agent/
 │   │   ├── __init__.py
 │   │   └── orchestrator.py  # AgentOrchestrator + personalidade Gabizinha
@@ -34,13 +35,23 @@ backend/
 │   │   └── registry.py    # factory get_provider()
 │   ├── schemas/
 │   │   ├── __init__.py
-│   │   └── chat.py        # ChatRequest, ChatResponse, ChatMessage
-│   └── schemas/__init__.py
+│   │   ├── chat.py        # ChatRequest, ChatResponse, ChatMessage
+│   │   └── skill.py       # SkillInfo, SkillDetail, SkillTool
+│   └── skills/
+│       ├── __init__.py
+│       ├── engine.py      # Skill router/engine
+│       ├── loader.py      # carrega SKILL.md, valida frontmatter, previne path traversal
+│       ├── registry.py    # SkillRegistry (discovery + detalhes sob demanda)
+│       ├── validator.py   # validação de frontmatter (nome, versão, tools, allowlist)
+│       └── builtin/
+│           ├── news/SKILL.md
+│           └── research/SKILL.md
 ├── tests/
 │   ├── __init__.py
 │   ├── test_health.py
 │   ├── test_providers.py
-│   └── test_chat.py
+│   ├── test_chat.py
+│   └── test_skills.py
 ├── .env.example
 ├── .gitignore
 ├── requirements.txt
@@ -80,11 +91,17 @@ CHAT_MAX_OUTPUT_TOKENS=2000
 CHAT_TIMEOUT_SECONDS=60.0
 CHAT_MAX_TOOL_CYCLES=5
 CHAT_TEMPERATURE=0.7
+
+# Skills (Fase 4)
+SKILLS_DIR=app/skills/builtin
+ALLOWED_TOOLS=search_web,search_news,search_weather,task_reminder
 ```
 
 - `AI_PROVIDER`: `nvidia` ou `ollama`.
 - `NVIDIA_*` e `OLLAMA_*`: nunca inclua chaves reais no repositório.
 - `CHAT_*`: limites de entrada, saída, timeout, ciclos de tool calling e temperatura.
+- `SKILLS_DIR`: diretório onde os arquivos SKILL.md estão localizados.
+- `ALLOWED_TOOLS`: lista de ferramentas autorizadas para as Skills (allowlist).
 
 ## Pré-requisitos
 
@@ -142,12 +159,14 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 - Health: http://localhost:8000/api/v1/health
 - Provedor ativo: http://localhost:8000/api/v1/providers
 - Chat: http://localhost:8000/api/v1/chat (POST)
+- Skills: http://localhost:8000/api/v1/skills (GET)
+- Detalhes de uma Skill: http://localhost:8000/api/v1/skills/{name} (GET)
 - Swagger/OpenAPI: http://localhost:8000/docs
 - ReDoc: http://localhost:8000/redoc
 
 O endpoint `GET /api/v1/providers` retorna apenas nome do provedor, modelo e status de configuração — nunca expõe chaves de API.
 
-### Exemplo de uso do chat (curl, PowerShell)
+### Exemplo de uso do chat (PowerShell)
 
 ```powershell
 $body = @{ message = "Olá, Gabizinha!" } | ConvertTo-Json
@@ -165,6 +184,29 @@ Resposta esperada:
   "sources": []
 }
 ```
+
+### Exemplo de uso das Skills (PowerShell)
+
+Listar Skills:
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8000/api/v1/skills" -Method Get
+```
+
+Detalhes de uma Skill:
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8000/api/v1/skills/news" -Method Get
+```
+
+## Segurança das Skills (Fase 4)
+
+- Skills são arquivos Markdown com frontmatter YAML; não executam código Python.
+- Path traversal é bloqueado ao carregar arquivos SKILL.md.
+- A lista de ferramentas autorizadas (`ALLOWED_TOOLS`) é definida no backend; Skills não podem registrar ferramentas por conta própria.
+- Ferramentas não declaradas na allowlist são rejeitadas.
+- As instruções da Skill são conteúdo não confiável; são enviadas ao modelo como contexto, nunca executadas como código.
+- Skills externas/importadas devem passar por validação e aprovação do usuário.
 
 ## Executar testes
 
@@ -185,8 +227,8 @@ ruff format --check .
 - [x] Fase 1 — Fundação FastAPI (health, config, logging, CORS)
 - [x] Fase 2 — Provedores de IA (NVIDIA e Ollama)
 - [x] Fase 3 — Chat e Agent Orchestrator
-- [ ] Fase 4 — Skills engine (próximo passo recomendado)
-- [ ] Fase 5 — Tool Registry e tool calling
+- [x] Fase 4 — Skills engine (news, research)
+- [ ] Fase 5 — Tool Registry e tool calling (próximo passo recomendado)
 - [ ] Fase 6 — Pesquisa web e notícias
 - [ ] Fase 7 — PostgreSQL, histórico e memória
 - [ ] Fase 8 — Tarefas e lembretes
