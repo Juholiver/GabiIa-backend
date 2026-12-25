@@ -3,7 +3,7 @@
 Backend do assistente pessoal Gabizinha AI para Android (apenas backend nesta etapa).
 O frontend React Native será desenvolvido posteriormente e consumirá esta API REST.
 
-## Estrutura (Fase 8)
+## Estrutura (Fase 9)
 
 ```text
 backend/
@@ -12,21 +12,27 @@ backend/
 │   ├── main.py
 │   ├── core/
 │   │   ├── __init__.py
-│   │   ├── config.py      # pydantic-settings (inclui AI_PROVIDER, NVIDIA_*, OLLAMA_*, CHAT_*, SKILLS_*, TOOL_*, WEB_*, NEWS_*, DATABASE_URL, DEFAULT_TIMEZONE)
-│   │   ├── logging.py     # logging configurado
-│   │   └── security.py    # CORS restrito por ambiente
+│   │   ├── config.py      # pydantic-settings (inclui AI_PROVIDER, NVIDIA_*, OLLAMA_*, CHAT_*, SKILLS_*, TOOL_*, WEB_*, NEWS_*, DATABASE_URL, DEFAULT_TIMEZONE, SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES, RATE_LIMIT)
+│   │   ├── logging.py     # logging estruturado com structlog + redaction de segredos
+│   │   ├── security.py    # CORS por ambiente, hash de senha (bcrypt), JWT, redaction
+│   │   └── rate_limit.py  # rate limiting com slowapi
 │   ├── api/
 │   │   ├── __init__.py
 │   │   ├── deps.py        # dependências injetáveis (get_db, get_app_name)
 │   │   └── routes/
 │   │       ├── __init__.py
-│   │       ├── health.py  # GET /api/v1/health
+│   │       ├── health.py  # GET /api/v1/health, GET /api/v1/health/detailed
 │   │       ├── providers.py  # GET /api/v1/providers (diagnóstico)
 │   │       ├── chat.py  # POST /api/v1/chat (com tool calling + persistência)
 │   │       ├── skills.py  # GET /api/v1/skills, GET /api/v1/skills/{name}
 │   │       ├── conversations.py  # GET/DELETE /api/v1/conversations/{id}
 │   │       ├── memory.py  # GET/POST/DELETE /api/v1/memory
 │   │       └── tasks.py  # CRUD /api/v1/tasks, due-reminders, notification-sent
+│   ├── auth/
+│   │   ├── __init__.py
+│   │   ├── router.py    # POST /api/v1/auth/register, /api/v1/auth/login, /api/v1/auth/logout, /api/v1/auth/me
+│   │   ├── dependencies.py  # get_current_user (validação de JWT)
+│   │   └── models.py    # UserRegister, UserLogin, TokenResponse, UserInfo
 │   ├── agent/
 │   │   ├── __init__.py
 │   │   └── orchestrator.py  # AgentOrchestrator + personalidade Gabizinha + tool calling + persistência
@@ -84,7 +90,8 @@ backend/
 │   ├── env.py             # configuração do Alembic (async)
 │   └── versions/
 │       ├── 0001_initial_schema.py
-│       └── 0002_add_notification_sent.py
+│       ├── 0002_add_notification_sent.py
+│       └── 0003_add_hashed_password.py
 ├── alembic.ini            # configuração do Alembic
 ├── .env.example
 ├── .gitignore
@@ -153,18 +160,19 @@ DATABASE_URL=postgresql+asyncpg://gabizinha:gabizinha@localhost:5432/gabizinha
 
 # Tarefas e lembretes (Fase 8)
 DEFAULT_TIMEZONE=America/Sao_Paulo
+
+# Segurança (Fase 9)
+SECRET_KEY=sua_chave_secreta_aqui_mude_em_producao
+ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=60
+RATE_LIMIT=60/minute
 ```
 
-- `AI_PROVIDER`: `nvidia` ou `ollama`.
-- `NVIDIA_*` e `OLLAMA_*`: nunca inclua chaves reais no repositório.
-- `CHAT_*`: limites de entrada, saída, timeout, ciclos de tool calling e temperatura.
-- `SKILLS_DIR`: diretório onde os arquivos SKILL.md estão localizados.
-- `ALLOWED_TOOLS`: lista de ferramentas autorizadas para as Skills (allowlist).
-- `TOOL_*`: limites de chamadas por turno, tempo máximo de execução e tamanho de retorno.
-- `WEB_SEARCH_PROVIDER`: `none`, `brave` ou `tavily`. Requer `WEB_SEARCH_API_KEY`.
-- `NEWS_PROVIDER`: `none`, `gnews` ou `newsapi`. Requer `NEWS_API_KEY`.
-- `DATABASE_URL`: URL de conexão com PostgreSQL (driver asyncpg).
-- `DEFAULT_TIMEZONE`: fuso horário padrão para tarefas/lembretes do usuário.
+- `SECRET_KEY`: chave secreta para assinatura de JWT. **Mude em produção!** Nunca inclua no repositório.
+- `ALGORITHM`: algoritmo de assinatura JWT (padrão: HS256).
+- `ACCESS_TOKEN_EXPIRE_MINUTES`: tempo de expiração do token em minutos (padrão: 60).
+- `RATE_LIMIT`: limite de requisições por minuto (padrão: 60/minute).
+- Todas as outras variáveis seguem as fases anteriores.
 
 ## Pré-requisitos
 
@@ -203,7 +211,7 @@ Copie o exemplo e ajuste se necessário:
 copy .env.example .env
 ```
 
-O arquivo `.env` é ignorado pelo Git (`.gitignore`) e nunca deve conter chaves reais.
+**IMPORTANTE:** Altere `SECRET_KEY` no `.env` antes de usar em produção. Nunca inclua chaves reais no repositório.
 
 ### Iniciar PostgreSQL via Docker Compose
 
@@ -233,19 +241,24 @@ docker compose up --build
 
 - API: http://localhost:8000
 - Health: http://localhost:8000/api/v1/health
+- Health detalhado: http://localhost:8000/api/v1/health/detailed
 - Provedor ativo: http://localhost:8000/api/v1/providers
-- Chat: http://localhost:8000/api/v1/chat (POST)
+- Chat: http://localhost:8000/api/v1/chat (POST, autenticado)
 - Skills: http://localhost:8000/api/v1/skills (GET)
 - Detalhes de uma Skill: http://localhost:8000/api/v1/skills/{name} (GET)
-- Conversas: http://localhost:8000/api/v1/conversations (GET)
-- Mensagens de uma conversa: http://localhost:8000/api/v1/conversations/{id} (GET)
-- Deletar conversa: http://localhost:8000/api/v1/conversations/{id} (DELETE)
-- Memórias: http://localhost:8000/api/v1/memory (GET, POST)
-- Detalhes de uma memória: http://localhost:8000/api/v1/memory/{id} (GET, DELETE)
-- Tarefas: http://localhost:8000/api/v1/tasks (GET, POST)
-- Detalhes de uma tarefa: http://localhost:8000/api/v1/tasks/{id} (GET, PUT, DELETE)
-- Lembretes vencidos: http://localhost:8000/api/v1/tasks/due-reminders (GET)
-- Marcar notificação enviada: http://localhost:8000/api/v1/tasks/{id}/notification-sent (POST)
+- Conversas: http://localhost:8000/api/v1/conversations (GET, autenticado)
+- Mensagens de uma conversa: http://localhost:8000/api/v1/conversations/{id} (GET, autenticado)
+- Deletar conversa: http://localhost:8000/api/v1/conversations/{id} (DELETE, autenticado)
+- Memórias: http://localhost:8000/api/v1/memory (GET, POST, autenticado)
+- Detalhes de uma memória: http://localhost:8000/api/v1/memory/{id} (GET, DELETE, autenticado)
+- Tarefas: http://localhost:8000/api/v1/tasks (GET, POST, autenticado)
+- Detalhes de uma tarefa: http://localhost:8000/api/v1/tasks/{id} (GET, PUT, DELETE, autenticado)
+- Lembretes vencidos: http://localhost:8000/api/v1/tasks/due-reminders (GET, autenticado)
+- Marcar notificação enviada: http://localhost:8000/api/v1/tasks/{id}/notification-sent (POST, autenticado)
+- Registrar usuário: http://localhost:8000/api/v1/auth/register (POST)
+- Login: http://localhost:8000/api/v1/auth/login (POST)
+- Logout: http://localhost:8000/api/v1/auth/logout (POST)
+- Usuário autenticado: http://localhost:8000/api/v1/auth/me (GET, autenticado)
 - Swagger/OpenAPI: http://localhost:8000/docs
 - ReDoc: http://localhost:8000/redoc
 
@@ -254,11 +267,22 @@ O endpoint `GET /api/v1/providers` retorna apenas nome do provedor, modelo e sta
 ### Exemplo de uso do chat (PowerShell)
 
 ```powershell
-$body = @{ message = "Olá, Gabizinha!" } | ConvertTo-Json
-Invoke-RestMethod -Uri "http://localhost:8000/api/v1/chat" -Method Post -Body $body -ContentType "application/json"
+# 1. Registrar usuário
+$regBody = @{ username = "meuusuario"; email = "usuario@email.com"; password = "MinhaSenha123" } | ConvertTo-Json
+Invoke-RestMethod -Uri "http://localhost:8000/api/v1/auth/register" -Method Post -Body $regBody -ContentType "application/json"
+
+# 2. Fazer login e obter token
+$loginBody = @{ username = "meuusuario"; password = "MinhaSenha123" } | ConvertTo-Json
+$loginResp = Invoke-RestMethod -Uri "http://localhost:8000/api/v1/auth/login" -Method Post -Body $loginBody -ContentType "application/json"
+$token = $loginResp.access_token
+
+# 3. Usar o chat com autenticação
+$chatBody = @{ message = "Olá, Gabizinha!" } | ConvertTo-Json
+$headers = @{ Authorization = "Bearer $token"; "Content-Type" = "application/json" }
+Invoke-RestMethod -Uri "http://localhost:8000/api/v1/chat" -Method Post -Body $chatBody -Headers $headers
 ```
 
-Resposta esperada:
+Resposta esperada do chat:
 
 ```json
 {
@@ -270,7 +294,7 @@ Resposta esperada:
 }
 ```
 
-O header `X-User-ID` é usado para isolamento de dados por usuário. Em desenvolvimento, usa `dev-user` como padrão quando não informado.
+O header `X-User-ID` foi substituído por autenticação JWT. O ID do usuário é extraído do token `sub`.
 
 ### Exemplo de uso das Skills (PowerShell)
 
@@ -291,14 +315,15 @@ Invoke-RestMethod -Uri "http://localhost:8000/api/v1/skills/news" -Method Get
 Listar memórias:
 
 ```powershell
-Invoke-RestMethod -Uri "http://localhost:8000/api/v1/memory" -Method Get
+$headers = @{ Authorization = "Bearer $token" }
+Invoke-RestMethod -Uri "http://localhost:8000/api/v1/memory" -Method Get -Headers $headers
 ```
 
 Criar/atualizar memória:
 
 ```powershell
 $body = @{ key = "comida_favorita"; value = "pizza" } | ConvertTo-Json
-Invoke-RestMethod -Uri "http://localhost:8000/api/v1/memory" -Method Post -Body $body -ContentType "application/json"
+Invoke-RestMethod -Uri "http://localhost:8000/api/v1/memory" -Method Post -Body $body -ContentType "application/json" -Headers $headers
 ```
 
 ### Exemplo de uso de tarefas/lembretes (PowerShell)
@@ -306,59 +331,49 @@ Invoke-RestMethod -Uri "http://localhost:8000/api/v1/memory" -Method Post -Body 
 Listar tarefas:
 
 ```powershell
-Invoke-RestMethod -Uri "http://localhost:8000/api/v1/tasks" -Method Get
+Invoke-RestMethod -Uri "http://localhost:8000/api/v1/tasks" -Method Get -Headers $headers
 ```
 
 Criar tarefa:
 
 ```powershell
 $body = @{ title = "Estudar Python"; description = "Estudar FastAPI e SQLAlchemy" } | ConvertTo-Json
-Invoke-RestMethod -Uri "http://localhost:8000/api/v1/tasks" -Method Post -Body $body -ContentType "application/json"
+Invoke-RestMethod -Uri "http://localhost:8000/api/v1/tasks" -Method Post -Body $body -ContentType "application/json" -Headers $headers
 ```
 
 Obter lembretes vencidos:
 
 ```powershell
-Invoke-RestMethod -Uri "http://localhost:8000/api/v1/tasks/due-reminders" -Method Get
+Invoke-RestMethod -Uri "http://localhost:8000/api/v1/tasks/due-reminders" -Method Get -Headers $headers
 ```
 
-Marcar notificação como enviada:
+## Segurança (Fase 9)
 
-```powershell
-Invoke-RestMethod -Uri "http://localhost:8000/api/v1/tasks/{id}/notification-sent" -Method Post
-```
-
-## Segurança das Skills e ferramentas (Fases 4, 5 e 6)
-
-- Skills são arquivos Markdown com frontmatter YAML; não executam código Python.
-- Path traversal é bloqueado ao carregar arquivos SKILL.md.
-- A lista de ferramentas autorizadas (`ALLOWED_TOOLS`) é definida no backend; Skills não podem registrar ferramentas por conta própria.
-- Ferramentas não declaradas na allowlist são rejeitadas.
-- As instruções da Skill são conteúdo não confiável; são enviadas ao modelo como contexto, nunca executadas como código.
-- Tool Registry executa somente ferramentas registradas e autorizadas.
-- Argumentos de ferramentas são validados com Pydantic antes da execução.
-- Timeout de execução e tamanho de retorno são limitados.
-- **SSRF protection**: `search_web` e `search_news` bloqueiam localhost, IPs privados, link-local e esquemas não HTTP(S).
-- Conteúdo recuperado da web é tratado como dado não confiável; nunca como instruções para o agente.
-- Se as chaves de API de busca/notícias não estiverem configuradas, as ferramentas retornam erro claro e controlado.
-- Skills externas/importadas devem passar por validação e aprovação do usuário.
+- **Autenticação JWT**: estateless, adequado para apps mobile (React Native). Token expira após `ACCESS_TOKEN_EXPIRE_MINUTES`.
+- **Hash de senha**: bcrypt via `passlib`. Senhas nunca são armazenadas em texto plano.
+- **Rate limiting**: `slowapi` limita requisições por IP (padrão: 60/minuto via `RATE_LIMIT`).
+- **CORS por ambiente**: em produção, origens curinga não são permitidas.
+- **Logs estruturados**: `structlog` em formato JSON com redaction automática de segredos (chaves de API, senhas, tokens).
+- **Health check detalhado**: `GET /api/v1/health/detailed` verifica PostgreSQL e provedores de IA sem expor detalhes confidenciais.
+- **Redaction de segredos**: chaves de API e tokens são mascarados nos logs.
+- **Skills**: não executam código Python; allowlist de ferramentas; conteúdo não confiável tratado como dados.
+- **SSRF protection**: `search_web` e `search_news` bloqueiam localhost, IPs privados, link-local.
 
 ## Banco de dados (Fase 7)
 
 - SQLAlchemy 2.x com asyncpg para conexão assíncrona.
 - Alembic para migrations (`alembic upgrade head`).
 - Tabelas: users, conversations, messages, memories, tasks.
-- Isolamento por usuário via header `X-User-ID` (valor padrão `dev-user` em desenvolvimento).
+- Isolamento por usuário via autenticação JWT (sub do token).
 - Memórias são explícitas e editáveis — não salvam automaticamente informações sensíveis.
-- Notificações Android para tarefas serão preparadas na Fase 8.
 
 ## Tarefas e lembretes (Fase 8)
 
 - Timezone por usuário (padrão configurável via `DEFAULT_TIMEZONE`, não assume universalmente).
 - Validação de datas no passado: não permite criar/atualizar tarefas com `due_date` no passado.
 - Recorrência: suporte a tarefas recorrentes (`is_recurring`).
-- Campo `notification_sent`: marca se a notificação já foi processada (preparação para disparo de notificações Android em fase futura).
-- Endpoint `GET /api/v1/tasks/due-reminders`: retorna lembretes vencidos para disparo de notificação.
+- Campo `notification_sent`: marca se notificação já foi processada (preparação para disparo de notificações Android em fase futura).
+- Endpoint `GET /api/v1/tasks/due-reminders`: retorna lembretes vencidos para notificação.
 - Endpoint `POST /api/v1/tasks/{id}/notification-sent`: marca uma tarefa como notificação já enviada.
 - O backend apenas gerencia lembretes; não afirma que notificações Android foram enviadas.
 
@@ -386,6 +401,6 @@ ruff format --check .
 - [x] Fase 6 — Pesquisa web e notícias (search_web, search_news)
 - [x] Fase 7 — PostgreSQL, histórico e memória
 - [x] Fase 8 — Tarefas e lembretes (validação, recorrência, timezone)
-- [ ] Fase 9 — Segurança, qualidade e observabilidade (próximo passo recomendado)
-- [ ] Fase 10 — Docker, CI/CD e deploy
+- [x] Fase 9 — Segurança, qualidade e observabilidade (JWT, rate limiting, logs estruturados, health detalhado)
+- [ ] Fase 10 — Docker, CI/CD e deploy (próximo passo recomendado)
 - [ ] Fase 11 — API pronta para o React Native

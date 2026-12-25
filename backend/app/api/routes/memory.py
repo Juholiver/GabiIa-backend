@@ -2,23 +2,21 @@
 
 Endpoints para consultar e apagar memórias do usuário.
 Memórias são explícitas e editáveis.
+Exige autenticação JWT.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db
+from app.auth.dependencies import get_current_user
 from app.database.repositories.memory import MemoryRepository
 from app.services.memory import MemoryService
 
 router = APIRouter(tags=["memory"])
-
-
-def _get_user_id(x_user_id: str | None = Header(default=None)) -> str:
-    """Extrai o ID do usuário do header X-User-ID."""
-    return x_user_id or "dev-user"
 
 
 def _get_memory_service(session: AsyncSession = Depends(get_db)) -> MemoryService:
@@ -33,7 +31,7 @@ def _get_memory_service(session: AsyncSession = Depends(get_db)) -> MemoryServic
 )
 async def list_memories(
     service: MemoryService = Depends(_get_memory_service),
-    user_id: str = Depends(_get_user_id),
+    user_id: str = Depends(get_current_user),
     limit: int = 100,
 ) -> list[dict]:
     """Lista memórias do usuário."""
@@ -48,7 +46,7 @@ async def list_memories(
 async def get_memory(
     memory_id: str,
     service: MemoryService = Depends(_get_memory_service),
-    user_id: str = Depends(_get_user_id),
+    user_id: str = Depends(get_current_user),
 ) -> dict:
     """Obtém uma memória específica."""
     memory = await service.get_user_memory(memory_id, user_id)
@@ -67,7 +65,7 @@ async def upsert_memory(
     key: str,
     value: str,
     service: MemoryService = Depends(_get_memory_service),
-    user_id: str = Depends(_get_user_id),
+    user_id: str = Depends(get_current_user),
 ) -> dict:
     """Cria ou atualiza uma memória."""
     return await service.upsert_user_memory(user_id, key, value)
@@ -82,7 +80,7 @@ async def upsert_memory(
 async def delete_memory(
     memory_id: str,
     service: MemoryService = Depends(_get_memory_service),
-    user_id: str = Depends(_get_user_id),
+    user_id: str = Depends(get_current_user),
 ) -> None:
     """Deleta uma memória do usuário."""
     deleted = await service.delete_user_memory(memory_id, user_id)

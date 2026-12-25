@@ -1,33 +1,25 @@
 """Rotas de conversas (Fase 7).
 
 Endpoints para listar, obter e deletar conversas de um usuário.
-Isolamento por usuário via header X-User-ID.
+Isolamento por usuário via autenticação JWT (sub do token).
+Exige autenticação.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db
+from app.auth.dependencies import get_current_user
 from app.database.repositories.conversation import ConversationRepository
 from app.services.conversation import ConversationService
 
 router = APIRouter(tags=["conversations"])
 
 
-def _get_user_id(x_user_id: str | None = Header(default=None)) -> str:
-    """Extrai o ID do usuário do header X-User-ID.
-
-    Em desenvolvimento, usa 'dev-user' como padrão quando não há autenticação.
-    A autenticação real será implementada na Fase 9.
-    """
-    return x_user_id or "dev-user"
-
-
-def _get_conversation_service(
-    session: AsyncSession = Depends(get_db),
-) -> ConversationService:
+def _get_conversation_service(session: AsyncSession = Depends(get_db)) -> ConversationService:
     repo = ConversationRepository(session)
     return ConversationService(repo)
 
@@ -39,7 +31,7 @@ def _get_conversation_service(
 )
 async def list_conversations(
     service: ConversationService = Depends(_get_conversation_service),
-    user_id: str = Depends(_get_user_id),
+    user_id: str = Depends(get_current_user),
     limit: int = 50,
 ) -> list[dict]:
     """Lista conversas do usuário autenticado."""
@@ -54,7 +46,7 @@ async def list_conversations(
 async def get_conversation(
     conversation_id: str,
     service: ConversationService = Depends(_get_conversation_service),
-    user_id: str = Depends(_get_user_id),
+    user_id: str = Depends(get_current_user),
 ) -> dict:
     """Obtém mensagens de uma conversa."""
     messages = await service.get_conversation_messages(conversation_id, user_id)
@@ -72,7 +64,7 @@ async def get_conversation(
 async def delete_conversation(
     conversation_id: str,
     service: ConversationService = Depends(_get_conversation_service),
-    user_id: str = Depends(_get_user_id),
+    user_id: str = Depends(get_current_user),
 ) -> None:
     """Deleta uma conversa do usuário."""
     deleted = await service.delete_user_conversation(conversation_id, user_id)

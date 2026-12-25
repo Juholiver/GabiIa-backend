@@ -3,25 +3,22 @@
 Endpoints CRUD para tarefas com validação de datas no passado,
 recorrência e timezone do usuário. Preparação para notificações
 Android (o backend apenas gerencia lembretes, não dispara notificações).
+Exige autenticação JWT.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db
+from app.auth.dependencies import get_current_user
 from app.database.repositories.task import TaskRepository
 from app.services.task import TaskService, TaskServiceError
 
 router = APIRouter(tags=["tasks"])
-
-
-def _get_user_id(x_user_id: str | None = Header(default=None)) -> str:
-    """Extrai o ID do usuário do header X-User-ID."""
-    return x_user_id or "dev-user"
 
 
 def _get_task_service(session: AsyncSession = Depends(get_db)) -> TaskService:
@@ -36,7 +33,7 @@ def _get_task_service(session: AsyncSession = Depends(get_db)) -> TaskService:
 )
 async def list_tasks(
     service: TaskService = Depends(_get_task_service),
-    user_id: str = Depends(_get_user_id),
+    user_id: str = Depends(get_current_user),
     include_completed: bool = Query(default=False),
     limit: int = Query(default=100, ge=1, le=500),
 ) -> list[dict]:
@@ -52,7 +49,7 @@ async def list_tasks(
 async def get_task(
     task_id: str,
     service: TaskService = Depends(_get_task_service),
-    user_id: str = Depends(_get_user_id),
+    user_id: str = Depends(get_current_user),
 ) -> dict:
     """Obtém uma tarefa específica."""
     task = await service.get_user_task(task_id, user_id)
@@ -73,7 +70,7 @@ async def create_task(
     due_date: datetime | None = Query(default=None),
     is_recurring: bool = Query(default=False),
     service: TaskService = Depends(_get_task_service),
-    user_id: str = Depends(_get_user_id),
+    user_id: str = Depends(get_current_user),
 ) -> dict:
     """Cria uma nova tarefa."""
     try:
@@ -95,7 +92,7 @@ async def update_task(
     is_recurring: bool | None = Query(default=None),
     is_completed: bool | None = Query(default=None),
     service: TaskService = Depends(_get_task_service),
-    user_id: str = Depends(_get_user_id),
+    user_id: str = Depends(get_current_user),
 ) -> dict:
     """Atualiza uma tarefa."""
     try:
@@ -124,7 +121,7 @@ async def update_task(
 async def delete_task(
     task_id: str,
     service: TaskService = Depends(_get_task_service),
-    user_id: str = Depends(_get_user_id),
+    user_id: str = Depends(get_current_user),
 ) -> None:
     """Deleta uma tarefa do usuário."""
     deleted = await service.delete_user_task(task_id, user_id)
@@ -139,11 +136,10 @@ async def delete_task(
 )
 async def get_due_reminders(
     service: TaskService = Depends(_get_task_service),
-    user_id: str = Depends(_get_user_id),
-    now: datetime | None = Query(default=None),
+    user_id: str = Depends(get_current_user),
 ) -> list[dict]:
     """Retorna lembretes vencidos para notificação."""
-    return await service.get_due_reminders(user_id, now)
+    return await service.get_due_reminders(user_id)
 
 
 @router.post(
@@ -155,7 +151,7 @@ async def get_due_reminders(
 async def mark_notification_sent(
     task_id: str,
     service: TaskService = Depends(_get_task_service),
-    user_id: str = Depends(_get_user_id),
+    user_id: str = Depends(get_current_user),
 ) -> None:
     """Marca a notificação de uma tarefa como enviada."""
     marked = await service.mark_notification_sent(task_id, user_id)

@@ -23,7 +23,11 @@ class ConversationRepository:
         result = await self._session.execute(select(User).where(User.id == user_id))
         user = result.scalar_one_or_none()
         if user is None:
-            user = User(id=user_id, username=f"user_{user_id[:8]}")
+            user = User(
+                id=user_id,
+                username=f"user_{user_id[:8]}",
+                hashed_password="",
+            )
             self._session.add(user)
             await self._session.commit()
         return user

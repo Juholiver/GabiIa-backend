@@ -28,9 +28,10 @@ UpdatedAt = Annotated[
 
 
 class User(Base):
-    """Usuário do sistema (Fase 7 - autenticação virá na Fase 9).
+    """Usuário do sistema (Fase 9 - autenticação com JWT).
 
-    Por enquanto, serve apenas para isolamento de dados por usuário.
+    Armazena credenciais para autenticação e serve para isolamento
+    de dados por usuário.
     """
 
     __tablename__ = "users"
@@ -38,6 +39,7 @@ class User(Base):
     id: Mapped[UUIDStr]
     username: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
     email: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
+    hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     timezone: Mapped[str] = mapped_column(String(50), default="America/Sao_Paulo")
     created_at: Mapped[CreatedAt]
     updated_at: Mapped[UpdatedAt]

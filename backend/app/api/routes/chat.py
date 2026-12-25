@@ -3,25 +3,24 @@
 Expõe POST /api/v1/chat para o frontend React Native consumir.
 Integra tool calling com o ToolRegistry e persistência de conversas
 com o banco de dados. Não expõe chaves de API nem segredos.
+Exige autenticação JWT.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.orchestrator import AgentOrchestrator, OrchestratorError
 from app.api.deps import get_db
+from app.auth.dependencies import get_current_user
 from app.database.repositories.conversation import ConversationRepository
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.conversation import ConversationService
 
 router = APIRouter(tags=["chat"])
-
-
-def _get_user_id(x_user_id: str | None = Header(default=None)) -> str:
-    """Extrai o ID do usuário do header X-User-ID."""
-    return x_user_id or "dev-user"
 
 
 def _get_conversation_service(
@@ -45,7 +44,7 @@ async def chat(
     request: Request,
     body: ChatRequest,
     conversation_service: ConversationService = Depends(_get_conversation_service),
-    user_id: str = Depends(_get_user_id),
+    user_id: Annotated[str | None, Depends(get_current_user)] = None,
 ) -> ChatResponse:
     """Endpoint de chat."""
     tool_registry = request.app.state.tool_registry

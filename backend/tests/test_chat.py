@@ -2,6 +2,7 @@
 
 Todos os testes usam mocks; nenhuma chave de API real nem serviço local é
 exigido. A dependência do banco de dados é mockada nos testes de endpoint.
+A autenticação JWT é simulada com um token de teste.
 """
 
 from __future__ import annotations
@@ -10,9 +11,11 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
+from jose import jwt
 
 from app.agent.orchestrator import AgentOrchestrator, OrchestratorError
 from app.api.deps import get_db
+from app.auth.dependencies import get_current_user
 from app.core.config import Settings
 from app.main import app
 from app.providers.base import AIProvider, AIProviderError
@@ -25,6 +28,20 @@ from app.providers.base import AIProvider, AIProviderError
 def make_settings(**overrides) -> Settings:
     """Cria uma instância de Settings isolada (não lê .env/global)."""
     return Settings(**overrides)
+
+
+def _make_test_token(user_id: str = "test-user-1") -> str:
+    """Gera um token JWT de teste para autenticação nos endpoints."""
+    return jwt.encode(
+        {"sub": user_id, "username": "testuser"},
+        "test-secret-key",
+        algorithm="HS256",
+    )
+
+
+def _auth_headers() -> dict[str, str]:
+    """Retorna headers com token JWT de autenticação."""
+    return {"Authorization": f"Bearer {_make_test_token()}"}
 
 
 def _override_get_db(mock_session: MockAsyncSession) -> None:
@@ -55,9 +72,6 @@ class MockAsyncSession:
         result.scalars = MagicMock(return_value=scalars_mock)
         return result
 
-    async def flush(self):
-        pass
-
     def add(self, obj):
         pass
 
@@ -77,6 +91,15 @@ def _get_mock_session() -> MockAsyncSession:
 
 def _clear_overrides() -> None:
     app.dependency_overrides.clear()
+
+
+def _override_get_current_user(user_id: str = "test-user-1") -> None:
+    """Faz override da dependência get_current_user para testes."""
+
+    async def _mock_get_current_user():
+        return user_id
+
+    app.dependency_overrides[get_current_user] = _mock_get_current_user
 
 
 # ---------------------------------------------------------------------------
@@ -232,12 +255,14 @@ async def test_orchestrator_chat_empty_content_raises() -> None:
 def test_chat_endpoint_success() -> None:
     mock_session = _get_mock_session()
     _override_get_db(mock_session)
+    _override_get_current_user()
     try:
         with patch("app.agent.orchestrator.get_provider", return_value=FakeProvider()):
             client = TestClient(app)
             response = client.post(
                 "/api/v1/chat",
                 json={"message": "Oi, Gabizinha!"},
+                headers=_auth_headers(),
             )
     finally:
         _clear_overrides()
@@ -249,8 +274,8 @@ def test_chat_endpoint_success() -> None:
     assert data["sources"] == []
 
 
-def test_chat_endpoint_empty_message_422() -> None:
-    """String vazia falha na validação do schema Pydantic (min_length=1)."""
+def test_chat_endpoint_no_auth_401() -> None:
+    """Requisição sem token JWT deve retornar 401."""
     mock_session = _get_mock_session()
     _override_get_db(mock_session)
     try:
@@ -258,7 +283,25 @@ def test_chat_endpoint_empty_message_422() -> None:
             client = TestClient(app)
             response = client.post(
                 "/api/v1/chat",
+                json={"message": "Oi, Gabizinha!"},
+            )
+    finally:
+        _clear_overrides()
+    assert response.status_code == 401
+
+
+def test_chat_endpoint_empty_message_422() -> None:
+    """String vazia falha na validação do schema Pydantic (min_length=1)."""
+    mock_session = _get_mock_session()
+    _override_get_db(mock_session)
+    _override_get_current_user()
+    try:
+        with patch("app.agent.orchestrator.get_provider", return_value=FakeProvider()):
+            client = TestClient(app)
+            response = client.post(
+                "/api/v1/chat",
                 json={"message": ""},
+                headers=_auth_headers(),
             )
     finally:
         _clear_overrides()
@@ -268,12 +311,14 @@ def test_chat_endpoint_empty_message_422() -> None:
 def test_chat_endpoint_missing_message_422() -> None:
     mock_session = _get_mock_session()
     _override_get_db(mock_session)
+    _override_get_current_user()
     try:
         with patch("app.agent.orchestrator.get_provider", return_value=FakeProvider()):
             client = TestClient(app)
             response = client.post(
                 "/api/v1/chat",
                 json={},
+                headers=_auth_headers(),
             )
     finally:
         _clear_overrides()
@@ -283,6 +328,7 @@ def test_chat_endpoint_missing_message_422() -> None:
 def test_chat_endpoint_with_conversation_id() -> None:
     mock_session = _get_mock_session()
     _override_get_db(mock_session)
+    _override_get_current_user()
     try:
         with patch("app.agent.orchestrator.get_provider", return_value=FakeProvider()):
             client = TestClient(app)
@@ -290,6 +336,7 @@ def test_chat_endpoint_with_conversation_id() -> None:
             response = client.post(
                 "/api/v1/chat",
                 json={"message": "Oi", "conversation_id": conv_id},
+                headers=_auth_headers(),
             )
     finally:
         _clear_overrides()
@@ -301,6 +348,7 @@ def test_chat_endpoint_with_conversation_id() -> None:
 def test_chat_endpoint_provider_error_502() -> None:
     mock_session = _get_mock_session()
     _override_get_db(mock_session)
+    _override_get_current_user()
     try:
         error_provider = FakeProvider(error=AIProviderError("falha", provider="fake", status_code=502))
         with patch("app.agent.orchestrator.get_provider", return_value=error_provider):
@@ -308,6 +356,7 @@ def test_chat_endpoint_provider_error_502() -> None:
             response = client.post(
                 "/api/v1/chat",
                 json={"message": "Oi"},
+                headers=_auth_headers(),
             )
     finally:
         _clear_overrides()
@@ -318,6 +367,7 @@ def test_chat_endpoint_unknown_error_500() -> None:
     """Erro inesperado não vaza detalhes internos ao cliente."""
     mock_session = _get_mock_session()
     _override_get_db(mock_session)
+    _override_get_current_user()
     try:
         broken_provider = FakeProvider(error=RuntimeError("bug inesperado"))
         with patch("app.agent.orchestrator.get_provider", return_value=broken_provider):
@@ -325,6 +375,7 @@ def test_chat_endpoint_unknown_error_500() -> None:
             response = client.post(
                 "/api/v1/chat",
                 json={"message": "Oi"},
+                headers=_auth_headers(),
             )
     finally:
         _clear_overrides()

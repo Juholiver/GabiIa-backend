@@ -73,5 +73,11 @@ class Settings(BaseSettings):
     # Tarefas e lembretes (Fase 8)
     DEFAULT_TIMEZONE: str = "America/Sao_Paulo"
 
+    # Segurança (Fase 9)
+    SECRET_KEY: str = ""
+    ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    RATE_LIMIT: str = "60/minute"
+
 
 settings = Settings()
