@@ -47,8 +47,6 @@ def get_skill(name: str) -> SkillDetail:
     try:
         return registry.get_detail(name)
     except KeyError:
-        raise HTTPException(
-            status_code=404, detail=f"Skill não encontrada: {name}"
-        ) from None
+        raise HTTPException(status_code=404, detail=f"Skill não encontrada: {name}") from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None

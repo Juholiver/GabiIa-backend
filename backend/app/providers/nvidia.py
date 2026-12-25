@@ -33,9 +33,7 @@ class NVIDIAProvider(AIProvider):
         self._api_key = api_key if api_key is not None else settings.NVIDIA_API_KEY
         self._base_url = base_url if base_url is not None else settings.NVIDIA_BASE_URL
         self._model = model if model is not None else settings.NVIDIA_MODEL
-        self._client = client or AsyncOpenAI(
-            api_key=self._api_key, base_url=self._base_url
-        )
+        self._client = client or AsyncOpenAI(api_key=self._api_key, base_url=self._base_url)
 
     @property
     def name(self) -> str:

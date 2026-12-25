@@ -20,7 +20,7 @@ from app.core.config import settings
 from app.tools.base import Tool, ToolArguments, ToolResult
 
 # Domínios e IPs bloqueados para prevenir SSRF.
-_BLOCKED_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "::1"}
+_BLOCKED_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "::1"}  # noqa: S104
 _BLOCKED_SCHEMES = {"http", "https"}
 
 
@@ -53,9 +53,7 @@ def _is_private_or_blocked(url: str) -> bool:
 
 class SearchWebArguments(ToolArguments):
     query: str = Field(..., min_length=1, max_length=500, description="Termo de busca.")
-    max_results: int = Field(
-        default=5, ge=1, le=10, description="Número máximo de resultados."
-    )
+    max_results: int = Field(default=5, ge=1, le=10, description="Número máximo de resultados.")
 
 
 class SearchWebTool(Tool):
@@ -141,9 +139,7 @@ class SearchWebTool(Tool):
                 error="URL de busca bloqueada por política de segurança (SSRF).",
             )
 
-        async with httpx.AsyncClient(
-            timeout=settings.TOOL_MAX_EXECUTION_SECONDS
-        ) as client:
+        async with httpx.AsyncClient(timeout=settings.TOOL_MAX_EXECUTION_SECONDS) as client:
             response = await client.get(
                 url,
                 headers={
@@ -179,9 +175,7 @@ class SearchWebTool(Tool):
                 error="URL de busca bloqueada por política de segurança (SSRF).",
             )
 
-        async with httpx.AsyncClient(
-            timeout=settings.TOOL_MAX_EXECUTION_SECONDS
-        ) as client:
+        async with httpx.AsyncClient(timeout=settings.TOOL_MAX_EXECUTION_SECONDS) as client:
             response = await client.post(base_url, json=payload)
             response.raise_for_status()
             data = response.json()
@@ -190,9 +184,7 @@ class SearchWebTool(Tool):
         return ToolResult(success=True, data={"results": results, "provider": "tavily"})
 
     @staticmethod
-    def _normalize_brave_results(
-        data: dict[str, Any], max_results: int
-    ) -> list[dict[str, Any]]:
+    def _normalize_brave_results(data: dict[str, Any], max_results: int) -> list[dict[str, Any]]:
         """Normaliza resultados do Brave Search."""
         web_results = data.get("web", {}).get("results", [])
         normalized: list[dict[str, Any]] = []
@@ -219,9 +211,7 @@ class SearchWebTool(Tool):
         return normalized
 
     @staticmethod
-    def _normalize_tavily_results(
-        data: dict[str, Any], max_results: int
-    ) -> list[dict[str, Any]]:
+    def _normalize_tavily_results(data: dict[str, Any], max_results: int) -> list[dict[str, Any]]:
         """Normaliza resultados do Tavily."""
         results = data.get("results", [])
         normalized: list[dict[str, Any]] = []

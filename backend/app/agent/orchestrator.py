@@ -15,6 +15,7 @@ from typing import Any
 from app.core.config import settings
 from app.providers.base import AIProvider, AIProviderError
 from app.providers.registry import get_provider
+from app.services.conversation import ConversationService
 from app.tools.base import ToolError, ToolResult
 from app.tools.registry import ToolRegistry
 
@@ -61,10 +62,14 @@ class AgentOrchestrator:
         self,
         provider: AIProvider | None = None,
         tool_registry: ToolRegistry | None = None,
+        conversation_service: ConversationService | None = None,
         system_prompt: str | None = None,
+        user_id: str | None = None,
     ) -> None:
         self._provider = provider or get_provider()
         self._tool_registry = tool_registry
+        self._conversation_service = conversation_service
+        self._user_id = user_id or "dev-user"
         self._system_prompt = system_prompt or GABIZINHA_SYSTEM_PROMPT
 
     @property
@@ -81,6 +86,11 @@ class AgentOrchestrator:
     def tool_registry(self) -> ToolRegistry | None:
         """Registro de ferramentas disponíveis."""
         return self._tool_registry
+
+    @property
+    def user_id(self) -> str:
+        """ID do usuário para isolamento de dados."""
+        return self._user_id
 
     def _build_tools_context(self) -> str:
         """Constrói o contexto de ferramentas para incluir no system prompt.
@@ -140,9 +150,7 @@ class AgentOrchestrator:
                 args = json.loads(args_str)
             except (ValueError, json.JSONDecodeError):
                 args = {}
-            calls.append(
-                {"name": tool_name, "arguments": args if isinstance(args, dict) else {}}
-            )
+            calls.append({"name": tool_name, "arguments": args if isinstance(args, dict) else {}})
         return calls
 
     def _remove_tool_calls(self, content: str) -> str:
@@ -175,11 +183,9 @@ class AgentOrchestrator:
 
         if result.success:
             return f"Resultado de '{tool_name}': {result.data}"
-        return (
-            f"Erro ao executar '{tool_name}': {result.error or 'falha desconhecida'}."
-        )
+        return f"Erro ao executar '{tool_name}': {result.error or 'falha desconhecida'}."
 
-    async def chat(
+    async def chat(  # noqa: C901 - complexidade necessária para tool calling + persistência
         self,
         user_message: str,
         *,
@@ -193,6 +199,9 @@ class AgentOrchestrator:
         Suporta tool calling: se o modelo solicitar uma ferramenta, o
         orquestrador a executa e repassa o resultado para o modelo em um
         novo turno, até o limite de ciclos configurado.
+
+        Persiste a mensagem do usuário e a resposta do assistente no banco
+        de dados quando um ConversationService está disponível.
 
         Args:
             user_message: mensagem do usuário.
@@ -228,8 +237,19 @@ class AgentOrchestrator:
                 status_code=503,
             )
 
-        # Garante ID da conversa
+        # Garante ID da conversa e recupera histórico (se houver serviço de banco)
         conv_id = conversation_id or str(uuid.uuid4())
+        previous_messages: list[dict[str, Any]] = []
+
+        if self._conversation_service is not None:
+            # Cria/obtém a conversa
+            conv_id, _ = await self._conversation_service.get_or_create_conversation(self._user_id, conversation_id)
+            # Recupera mensagens anteriores como contexto limitado
+            previous_messages = await self._conversation_service.get_conversation_messages(
+                conv_id, self._user_id, limit=10
+            )
+            # Salva a mensagem do usuário
+            await self._conversation_service.add_message(conv_id, self._user_id, "user", user_message.strip())
 
         # Contexto de ferramentas (somente se houver registry configurado)
         tools_context = self._build_tools_context()
@@ -238,8 +258,13 @@ class AgentOrchestrator:
         # Histórico de mensagens para o turno atual
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_message.strip()},
         ]
+
+        # Adiciona mensagens anteriores como contexto (sem o system prompt)
+        messages.extend(previous_messages)
+
+        # Adiciona a mensagem do usuário atual
+        messages.append({"role": "user", "content": user_message.strip()})
 
         tools_used: list[str] = []
         sources: list[str] = []
@@ -250,19 +275,9 @@ class AgentOrchestrator:
             try:
                 result = await self._provider.chat_completion(
                     messages,
-                    temperature=(
-                        temperature
-                        if temperature is not None
-                        else settings.CHAT_TEMPERATURE
-                    ),
-                    max_tokens=(
-                        max_tokens
-                        if max_tokens is not None
-                        else settings.CHAT_MAX_OUTPUT_TOKENS
-                    ),
-                    timeout=timeout
-                    if timeout is not None
-                    else settings.CHAT_TIMEOUT_SECONDS,
+                    temperature=(temperature if temperature is not None else settings.CHAT_TEMPERATURE),
+                    max_tokens=(max_tokens if max_tokens is not None else settings.CHAT_MAX_OUTPUT_TOKENS),
+                    timeout=timeout if timeout is not None else settings.CHAT_TIMEOUT_SECONDS,
                 )
             except AIProviderError as exc:
                 raise OrchestratorError(
@@ -280,6 +295,11 @@ class AgentOrchestrator:
                         "O provedor de IA não retornou conteúdo.",
                         status_code=502,
                     )
+
+                # Salva a resposta do assistente no banco
+                if self._conversation_service is not None:
+                    await self._conversation_service.add_message(conv_id, self._user_id, "assistant", content.strip())
+
                 return {
                     "conversation_id": conv_id,
                     "message": content.strip(),
@@ -305,13 +325,10 @@ class AgentOrchestrator:
             if clean_content:
                 messages.append({"role": "assistant", "content": clean_content})
 
-            for tool_result_text in tool_results:
-                messages.append({"role": "tool", "content": tool_result_text})
+            messages.extend({"role": "tool", "content": tool_result_text} for tool_result_text in tool_results)
 
         # Se saiu do loop por limite de ciclos, retorna o que tiver
-        last_provider = (
-            result.get("provider", self.provider_name) if result else self.provider_name
-        )
+        last_provider = result.get("provider", self.provider_name) if result else self.provider_name
         return {
             "conversation_id": conv_id,
             "message": (

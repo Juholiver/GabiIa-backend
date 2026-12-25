@@ -200,9 +200,7 @@ async def test_nvidia_chat_completion_timeout() -> None:
 @pytest.mark.asyncio
 async def test_nvidia_chat_completion_connection_error() -> None:
     mock_client = MagicMock()
-    mock_client.chat.completions.create = AsyncMock(
-        side_effect=_FakeAPIConnectionError()
-    )
+    mock_client.chat.completions.create = AsyncMock(side_effect=_FakeAPIConnectionError())
 
     provider = NVIDIAProvider(
         api_key="sk-test",

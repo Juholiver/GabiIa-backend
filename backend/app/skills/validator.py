@@ -23,40 +23,31 @@ class SkillValidationError(Exception):
 
 def _validate_name(name: Any) -> str:
     if not isinstance(name, str) or not name.strip():
-        raise SkillValidationError(
-            "O campo 'name' é obrigatório e não pode estar vazio."
-        )
+        raise SkillValidationError("O campo 'name' é obrigatório e não pode estar vazio.")
     # Permite apenas alfanumérico, underline e hífen (previne path traversal)
     import re
 
     if not re.match(r"^[a-z0-9_-]+$", name.strip()):
         raise SkillValidationError(
-            f"Nome de Skill inválido '{name}'. Use apenas letras minúsculas, "
-            "números, underline e hífen."
+            f"Nome de Skill inválido '{name}'. Use apenas letras minúsculas, números, underline e hífen."
         )
     return name.strip()
 
 
 def _validate_description(description: Any) -> str:
     if not isinstance(description, str) or not description.strip():
-        raise SkillValidationError(
-            "O campo 'description' é obrigatório e não pode estar vazio."
-        )
+        raise SkillValidationError("O campo 'description' é obrigatório e não pode estar vazio.")
     return description.strip()
 
 
 def _validate_version(version: Any) -> str:
     if not isinstance(version, str) or not version.strip():
-        raise SkillValidationError(
-            "O campo 'version' é obrigatório e não pode estar vazio."
-        )
+        raise SkillValidationError("O campo 'version' é obrigatório e não pode estar vazio.")
     # Formato simples semver: X.Y.Z
     import re
 
     if not re.match(r"^\d+\.\d+\.\d+$", version.strip()):
-        raise SkillValidationError(
-            f"Versão inválida '{version}'. Use o formato semver (ex: 1.0.0)."
-        )
+        raise SkillValidationError(f"Versão inválida '{version}'. Use o formato semver (ex: 1.0.0).")
     return version.strip()
 
 
@@ -69,9 +60,7 @@ def _validate_tools(tools: Any, allowed_tools: list[str]) -> list[SkillTool]:
 
     for tool in tools:
         if not isinstance(tool, str):
-            raise SkillValidationError(
-                f"Ferramenta inválida: {tool!r}. Deve ser uma string."
-            )
+            raise SkillValidationError(f"Ferramenta inválida: {tool!r}. Deve ser uma string.")
         tool = tool.strip()
         if not tool:
             raise SkillValidationError("Ferramenta não pode ser uma string vazia.")
@@ -88,9 +77,7 @@ def _validate_tools(tools: Any, allowed_tools: list[str]) -> list[SkillTool]:
     return result
 
 
-def validate_frontmatter(
-    raw: dict[str, Any], skill_name: str | None = None
-) -> SkillInfo:
+def validate_frontmatter(raw: dict[str, Any], skill_name: str | None = None) -> SkillInfo:
     """Valida o frontmatter de uma Skill e retorna um SkillInfo.
 
     Args:

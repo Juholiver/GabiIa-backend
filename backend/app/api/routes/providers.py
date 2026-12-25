@@ -18,10 +18,7 @@ router = APIRouter(tags=["providers"])
 @router.get(
     "/providers",
     summary="Provedor de IA ativo",
-    description=(
-        "Retorna o provedor de IA ativo, modelo configurado e status de "
-        "configuração (sem expor segredos)."
-    ),
+    description=("Retorna o provedor de IA ativo, modelo configurado e status de configuração (sem expor segredos)."),
 )
 def active_provider() -> dict:
     """Retorna o provedor de IA ativo."""

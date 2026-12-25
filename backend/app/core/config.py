@@ -12,7 +12,7 @@ class Settings(BaseSettings):
 
     # Aplicação
     APP_ENV: str = "development"
-    APP_HOST: str = "0.0.0.0"
+    APP_HOST: str = "0.0.0.0"  # noqa: S104
     APP_PORT: int = 8000
     API_PREFIX: str = "/api/v1"
 
@@ -45,9 +45,7 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> list[str]:
         """Retorna as origens CORS como lista, ignorando entradas vazias."""
-        return [
-            origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()
-        ]
+        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
 
     @property
     def allowed_tools_list(self) -> list[str]:
@@ -68,6 +66,9 @@ class Settings(BaseSettings):
     NEWS_PROVIDER: str = "none"  # none | gnews | newsapi
     NEWS_API_KEY: str = ""
     NEWS_BASE_URL: str = "https://gnews.io/api/v4/search"
+
+    # Banco de dados (Fase 7)
+    DATABASE_URL: str = "postgresql+asyncpg://gabizinha:gabizinha@localhost:5432/gabizinha"
 
 
 settings = Settings()

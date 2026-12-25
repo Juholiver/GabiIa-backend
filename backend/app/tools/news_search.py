@@ -20,7 +20,7 @@ from app.core.config import settings
 from app.tools.base import Tool, ToolArguments, ToolResult
 
 _BLOCKED_SCHEMES = {"http", "https"}
-_BLOCKED_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "::1"}
+_BLOCKED_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "::1"}  # noqa: S104
 
 
 def _is_private_or_blocked(url: str) -> bool:
@@ -49,12 +49,8 @@ def _is_private_or_blocked(url: str) -> bool:
 
 
 class SearchNewsArguments(ToolArguments):
-    query: str = Field(
-        ..., min_length=1, max_length=500, description="Termo de busca de notícias."
-    )
-    max_results: int = Field(
-        default=5, ge=1, le=10, description="Número máximo de resultados."
-    )
+    query: str = Field(..., min_length=1, max_length=500, description="Termo de busca de notícias.")
+    max_results: int = Field(default=5, ge=1, le=10, description="Número máximo de resultados.")
     language: str = Field(default="pt", description="Idioma das notícias (ex: pt, en).")
 
 
@@ -97,13 +93,9 @@ class SearchNewsTool(Tool):
 
         try:
             if provider == "gnews":
-                return await self._gnews_search(
-                    query, max_results, language, api_key, base_url
-                )
+                return await self._gnews_search(query, max_results, language, api_key, base_url)
             if provider == "newsapi":
-                return await self._newsapi_search(
-                    query, max_results, language, api_key, base_url
-                )
+                return await self._newsapi_search(query, max_results, language, api_key, base_url)
             return ToolResult(
                 success=False,
                 error=f"Provedor de notícias não suportado: '{provider}'. Use 'gnews' ou 'newsapi'.",
@@ -147,9 +139,7 @@ class SearchNewsTool(Tool):
                 error="URL de notícias bloqueada por política de segurança (SSRF).",
             )
 
-        async with httpx.AsyncClient(
-            timeout=settings.TOOL_MAX_EXECUTION_SECONDS
-        ) as client:
+        async with httpx.AsyncClient(timeout=settings.TOOL_MAX_EXECUTION_SECONDS) as client:
             response = await client.get(url)
             response.raise_for_status()
             data = response.json()
@@ -180,22 +170,16 @@ class SearchNewsTool(Tool):
                 error="URL de notícias bloqueada por política de segurança (SSRF).",
             )
 
-        async with httpx.AsyncClient(
-            timeout=settings.TOOL_MAX_EXECUTION_SECONDS
-        ) as client:
+        async with httpx.AsyncClient(timeout=settings.TOOL_MAX_EXECUTION_SECONDS) as client:
             response = await client.get(url)
             response.raise_for_status()
             data = response.json()
 
         results = self._normalize_newsapi_results(data, max_results)
-        return ToolResult(
-            success=True, data={"results": results, "provider": "newsapi"}
-        )
+        return ToolResult(success=True, data={"results": results, "provider": "newsapi"})
 
     @staticmethod
-    def _normalize_gnews_results(
-        data: dict[str, Any], max_results: int
-    ) -> list[dict[str, Any]]:
+    def _normalize_gnews_results(data: dict[str, Any], max_results: int) -> list[dict[str, Any]]:
         """Normaliza resultados do GNews."""
         articles = data.get("articles", [])
         normalized: list[dict[str, Any]] = []
@@ -222,9 +206,7 @@ class SearchNewsTool(Tool):
         return normalized
 
     @staticmethod
-    def _normalize_newsapi_results(
-        data: dict[str, Any], max_results: int
-    ) -> list[dict[str, Any]]:
+    def _normalize_newsapi_results(data: dict[str, Any], max_results: int) -> list[dict[str, Any]]:
         """Normaliza resultados do NewsAPI."""
         articles = data.get("articles", [])
         normalized: list[dict[str, Any]] = []
@@ -241,8 +223,7 @@ class SearchNewsTool(Tool):
                     "title": item.get("title", "") or "",
                     "snippet": item.get("description", "") or "",
                     "url": url,
-                    "source": (item.get("source", {}) or {}).get("name", "")
-                    or "newsapi",
+                    "source": (item.get("source", {}) or {}).get("name", "") or "newsapi",
                     "date": item.get("publishedAt", "") or "",
                 }
             )

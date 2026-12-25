@@ -1,0 +1,18 @@
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = ["."]
+
+[tool.ruff.lint]
+# Regras ignoradas:
+# B008: Depends() em parameter defaults é padrão do FastAPI, não é um bug
+# S101: assert em testes pytest é padrão e esperado
+# I001: já tratado pelo ruff format
+select = ["E", "F", "B", "I", "C", "UP", "PIE", "RUF", "BLE", "PERF", "N", "S"]
+ignore = ["B008", "I001", "S101"]
+
+[tool.ruff.lint.flake8-unused-arguments]
+ignore-variadic-names = true
+
+[tool.ruff.format]
+indent-style = "space"

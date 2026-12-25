@@ -11,9 +11,7 @@ from app.core.config import settings
 router = APIRouter(tags=["health"])
 
 
-@router.get(
-    "/health", summary="Health check", description="Verifica se a API está online."
-)
+@router.get("/health", summary="Health check", description="Verifica se a API está online.")
 def health() -> dict:
     """Retorna o status da aplicação."""
     return {

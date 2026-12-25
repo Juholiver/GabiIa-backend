@@ -31,9 +31,7 @@ class TaskReminderTool(Tool):
 
     @property
     def description(self) -> str:
-        return (
-            "Cria um lembrete ou tarefa (dados simulados, sem persistência nesta fase)."
-        )
+        return "Cria um lembrete ou tarefa (dados simulados, sem persistência nesta fase)."
 
     @property
     def required_permissions(self) -> list[str]:

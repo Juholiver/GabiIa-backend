@@ -46,11 +46,7 @@ class ToolRegistry:
 
     def list_allowed_tools(self) -> list[str]:
         """Retorna os nomes das ferramentas registradas e na allowlist."""
-        return [
-            name
-            for name, tool in self._tools.items()
-            if tool.is_allowed(self._allowed_tools)
-        ]
+        return [name for name, tool in self._tools.items() if tool.is_allowed(self._allowed_tools)]
 
     def is_allowed(self, name: str) -> bool:
         """Verifica se uma ferramenta está registrada e na allowlist."""
@@ -97,11 +93,7 @@ class ToolRegistry:
         # Valida argumentos com Pydantic
         tool.validate_arguments(arguments)
 
-        timeout = (
-            max_execution_seconds
-            if max_execution_seconds is not None
-            else settings.TOOL_MAX_EXECUTION_SECONDS
-        )
+        timeout = max_execution_seconds if max_execution_seconds is not None else settings.TOOL_MAX_EXECUTION_SECONDS
 
         start = time.perf_counter()
         try:

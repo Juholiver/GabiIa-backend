@@ -3,7 +3,7 @@
 Backend do assistente pessoal Gabizinha AI para Android (apenas backend nesta etapa).
 O frontend React Native será desenvolvido posteriormente e consumirá esta API REST.
 
-## Estrutura (Fase 6)
+## Estrutura (Fase 7)
 
 ```text
 backend/
@@ -12,21 +12,34 @@ backend/
 │   ├── main.py
 │   ├── core/
 │   │   ├── __init__.py
-│   │   ├── config.py      # pydantic-settings (inclui AI_PROVIDER, NVIDIA_*, OLLAMA_*, CHAT_*, SKILLS_*, TOOL_*, WEB_*, NEWS_*)
+│   │   ├── config.py      # pydantic-settings (inclui AI_PROVIDER, NVIDIA_*, OLLAMA_*, CHAT_*, SKILLS_*, TOOL_*, WEB_*, NEWS_*, DATABASE_URL)
 │   │   ├── logging.py     # logging configurado
 │   │   └── security.py    # CORS restrito por ambiente
 │   ├── api/
 │   │   ├── __init__.py
-│   │   ├── deps.py        # dependências injetáveis
+│   │   ├── deps.py        # dependências injetáveis (get_db, get_app_name)
 │   │   └── routes/
 │   │       ├── __init__.py
 │   │       ├── health.py  # GET /api/v1/health
 │   │       ├── providers.py  # GET /api/v1/providers (diagnóstico)
-│   │       ├── chat.py  # POST /api/v1/chat (com tool calling)
-│   │       └── skills.py  # GET /api/v1/skills, GET /api/v1/skills/{name}
+│   │       ├── chat.py  # POST /api/v1/chat (com tool calling + persistência)
+│   │       ├── skills.py  # GET /api/v1/skills, GET /api/v1/skills/{name}
+│   │       ├── conversations.py  # GET/DELETE /api/v1/conversations/{id}
+│   │       ├── memory.py  # GET/POST/DELETE /api/v1/memory
+│   │       └── tasks.py  # CRUD /api/v1/tasks
 │   ├── agent/
 │   │   ├── __init__.py
-│   │   └── orchestrator.py  # AgentOrchestrator + personalidade Gabizinha + tool calling
+│   │   └── orchestrator.py  # AgentOrchestrator + personalidade Gabizinha + tool calling + persistência
+│   ├── database/
+│   │   ├── __init__.py
+│   │   ├── models.py      # Modelos SQLAlchemy (User, Conversation, Message, Memory, Task)
+│   │   ├── session.py     # Engine async, session factory, get_db dependency
+│   │   └── repositories/
+│   │       ├── __init__.py
+│   │       ├── conversation.py
+│   │       ├── message.py (via ConversationRepository)
+│   │       ├── memory.py
+│   │       └── task.py
 │   ├── providers/
 │   │   ├── __init__.py
 │   │   ├── base.py        # contrato abstrato AIProvider + AIProviderError
@@ -37,6 +50,11 @@ backend/
 │   │   ├── __init__.py
 │   │   ├── chat.py        # ChatRequest, ChatResponse, ChatMessage
 │   │   └── skill.py       # SkillInfo, SkillDetail, SkillTool
+│   ├── services/
+│   │   ├── __init__.py
+│   │   ├── conversation.py
+│   │   ├── memory.py
+│   │   └── task.py
 │   ├── skills/
 │   │   ├── __init__.py
 │   │   ├── engine.py      # Skill router/engine
@@ -60,11 +78,20 @@ backend/
 │   ├── test_providers.py
 │   ├── test_chat.py
 │   ├── test_skills.py
-│   └── test_tools.py
+│   ├── test_tools.py
+│   └── test_database.py   # repositórios, serviços, isolamento (SQLite em memória)
+├── alembic/
+│   ├── env.py             # configuração do Alembic (async)
+│   └── versions/
+│       └── 0001_initial_schema.py
+├── alembic.ini            # configuração do Alembic
 ├── .env.example
 ├── .gitignore
+├── .dockerignore
+├── Dockerfile
 ├── requirements.txt
 ├── pytest.ini
+├── pyproject.toml         # configuração do Ruff
 └── README.md
 ```
 
@@ -119,6 +146,9 @@ WEB_SEARCH_BASE_URL=https://api.search.brave.com/res/v1/web/search
 NEWS_PROVIDER=none              # none | gnews | newsapi
 NEWS_API_KEY=
 NEWS_BASE_URL=https://gnews.io/api/v4/search
+
+# Banco de dados (Fase 7)
+DATABASE_URL=postgresql+asyncpg://gabizinha:gabizinha@localhost:5432/gabizinha
 ```
 
 - `AI_PROVIDER`: `nvidia` ou `ollama`.
@@ -129,11 +159,13 @@ NEWS_BASE_URL=https://gnews.io/api/v4/search
 - `TOOL_*`: limites de chamadas por turno, tempo máximo de execução e tamanho de retorno.
 - `WEB_SEARCH_PROVIDER`: `none`, `brave` ou `tavily`. Requer `WEB_SEARCH_API_KEY`.
 - `NEWS_PROVIDER`: `none`, `gnews` ou `newsapi`. Requer `NEWS_API_KEY`.
+- `DATABASE_URL`: URL de conexão com PostgreSQL (driver asyncpg).
 
 ## Pré-requisitos
 
 - Python 3.11+ (testado com Python 3.12.10)
 - pip
+- Docker e Docker Compose (para PostgreSQL)
 
 ## Setup local (Windows)
 
@@ -168,7 +200,13 @@ copy .env.example .env
 
 O arquivo `.env` é ignorado pelo Git (`.gitignore`) e nunca deve conter chaves reais.
 
-## Executar a API
+### Iniciar PostgreSQL via Docker Compose
+
+```powershell
+docker compose up -d db
+```
+
+### Executar a API
 
 ```powershell
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
@@ -180,6 +218,12 @@ Ou, a partir da pasta `backend`:
 python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
+Ou subir tudo com Docker Compose:
+
+```powershell
+docker compose up --build
+```
+
 ## URLs locais
 
 - API: http://localhost:8000
@@ -188,6 +232,13 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 - Chat: http://localhost:8000/api/v1/chat (POST)
 - Skills: http://localhost:8000/api/v1/skills (GET)
 - Detalhes de uma Skill: http://localhost:8000/api/v1/skills/{name} (GET)
+- Conversas: http://localhost:8000/api/v1/conversations (GET)
+- Mensagens de uma conversa: http://localhost:8000/api/v1/conversations/{id} (GET)
+- Deletar conversa: http://localhost:8000/api/v1/conversations/{id} (DELETE)
+- Memórias: http://localhost:8000/api/v1/memory (GET, POST)
+- Detalhes de uma memória: http://localhost:8000/api/v1/memory/{id} (GET, DELETE)
+- Tarefas: http://localhost:8000/api/v1/tasks (GET, POST)
+- Detalhes de uma tarefa: http://localhost:8000/api/v1/tasks/{id} (GET, PUT, DELETE)
 - Swagger/OpenAPI: http://localhost:8000/docs
 - ReDoc: http://localhost:8000/redoc
 
@@ -212,6 +263,8 @@ Resposta esperada:
 }
 ```
 
+O header `X-User-ID` é usado para isolamento de dados por usuário. Em desenvolvimento, usa `dev-user` como padrão quando não informado.
+
 ### Exemplo de uso das Skills (PowerShell)
 
 Listar Skills:
@@ -224,6 +277,36 @@ Detalhes de uma Skill:
 
 ```powershell
 Invoke-RestMethod -Uri "http://localhost:8000/api/v1/skills/news" -Method Get
+```
+
+### Exemplo de uso de memórias (PowerShell)
+
+Listar memórias:
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8000/api/v1/memory" -Method Get
+```
+
+Criar/atualizar memória:
+
+```powershell
+$body = @{ key = "comida_favorita"; value = "pizza" } | ConvertTo-Json
+Invoke-RestMethod -Uri "http://localhost:8000/api/v1/memory" -Method Post -Body $body -ContentType "application/json"
+```
+
+### Exemplo de uso de tarefas (PowerShell)
+
+Listar tarefas:
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8000/api/v1/tasks" -Method Get
+```
+
+Criar tarefa:
+
+```powershell
+$body = @{ title = "Estudar Python"; description = "Estudar FastAPI e SQLAlchemy" } | ConvertTo-Json
+Invoke-RestMethod -Uri "http://localhost:8000/api/v1/tasks" -Method Post -Body $body -ContentType "application/json"
 ```
 
 ## Segurança das Skills e ferramentas (Fases 4, 5 e 6)
@@ -240,6 +323,15 @@ Invoke-RestMethod -Uri "http://localhost:8000/api/v1/skills/news" -Method Get
 - Conteúdo recuperado da web é tratado como dado não confiável; nunca como instruções para o agente.
 - Se as chaves de API de busca/notícias não estiverem configuradas, as ferramentas retornam erro claro e controlado.
 - Skills externas/importadas devem passar por validação e aprovação do usuário.
+
+## Banco de dados (Fase 7)
+
+- SQLAlchemy 2.x com asyncpg para conexão assíncrona.
+- Alembic para migrations (`alembic upgrade head`).
+- Tabelas: users, conversations, messages, memories, tasks.
+- Isolamento por usuário via header `X-User-ID` (valor padrão `dev-user` em desenvolvimento).
+- Memórias são explícitas e editáveis — não salvam automaticamente informações sensíveis.
+- Notificações Android para tarefas serão preparadas na Fase 8.
 
 ## Executar testes
 
@@ -263,8 +355,8 @@ ruff format --check .
 - [x] Fase 4 — Skills engine (news, research)
 - [x] Fase 5 — Tool Registry e tool calling
 - [x] Fase 6 — Pesquisa web e notícias (search_web, search_news)
-- [ ] Fase 7 — PostgreSQL, histórico e memória (próximo passo recomendado)
-- [ ] Fase 8 — Tarefas e lembretes
+- [x] Fase 7 — PostgreSQL, histórico e memória
+- [ ] Fase 8 — Tarefas e lembretes (notificações Android) (próximo passo recomendado)
 - [ ] Fase 9 — Segurança, qualidade e observabilidade
 - [ ] Fase 10 — Docker, CI/CD e deploy
 - [ ] Fase 11 — API pronta para o React Native

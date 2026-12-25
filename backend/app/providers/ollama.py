@@ -39,7 +39,7 @@ class OllamaProvider(AIProvider):
     def is_configured(self) -> bool:
         return bool(self._base_url and self._model)
 
-    async def chat_completion(
+    async def chat_completion(  # noqa: C901 - complexidade existente da Fase 2
         self,
         messages: list[dict[str, Any]],
         *,

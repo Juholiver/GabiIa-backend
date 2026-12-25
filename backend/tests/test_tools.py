@@ -267,9 +267,7 @@ async def test_orchestrator_chat_with_tool_call() -> None:
     )
     second_response = _make_mock_response("Aqui estão os dados que você pediu.")
 
-    mock_provider.chat_completion = AsyncMock(
-        side_effect=[first_response, second_response]
-    )
+    mock_provider.chat_completion = AsyncMock(side_effect=[first_response, second_response])
 
     orchestrator = AgentOrchestrator(provider=mock_provider, tool_registry=registry)
     result = await orchestrator.chat("Me diga algo.")
@@ -304,9 +302,7 @@ async def test_orchestrator_max_tool_cycles() -> None:
     mock_provider.model = "mock-model"
     mock_provider.is_configured = True
 
-    response = _make_mock_response(
-        'Preciso de mais dados.\nTOOL_CALL: fake_tool\nARGUMENTS: {"value": "x"}'
-    )
+    response = _make_mock_response('Preciso de mais dados.\nTOOL_CALL: fake_tool\nARGUMENTS: {"value": "x"}')
     mock_provider.chat_completion = AsyncMock(return_value=response)
 
     fake_tool = FakeTool()
@@ -549,9 +545,7 @@ async def test_search_news_tool_gnews_success() -> None:
         patch("app.tools.news_search.settings", cfg),
         patch("app.tools.news_search.httpx.AsyncClient", return_value=mock_client),
     ):
-        result = await tool.execute(
-            {"query": "tecnologia", "max_results": 5, "language": "pt"}
-        )
+        result = await tool.execute({"query": "tecnologia", "max_results": 5, "language": "pt"})
 
     assert result.success is True
     results = result.data["results"]
@@ -602,9 +596,7 @@ async def test_search_news_tool_newsapi_success() -> None:
         patch("app.tools.news_search.settings", cfg),
         patch("app.tools.news_search.httpx.AsyncClient", return_value=mock_client),
     ):
-        result = await tool.execute(
-            {"query": "tecnologia", "max_results": 5, "language": "pt"}
-        )
+        result = await tool.execute({"query": "tecnologia", "max_results": 5, "language": "pt"})
 
     assert result.success is True
     results = result.data["results"]

@@ -37,8 +37,7 @@ def get_provider(
 
     if provider_name not in _PROVIDERS:
         raise AIProviderError(
-            f"Provedor de IA desconhecido: '{provider_name}'. "
-            f"Use um de: {', '.join(sorted(_PROVIDERS))}.",
+            f"Provedor de IA desconhecido: '{provider_name}'. Use um de: {', '.join(sorted(_PROVIDERS))}.",
             provider=provider_name,
         )
 

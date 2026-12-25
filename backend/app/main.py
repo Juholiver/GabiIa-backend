@@ -1,12 +1,15 @@
 """Aplicação FastAPI do backend Gabizinha AI.
 
-Ponto de entrada da API. Configura logging, CORS e registra as rotas.
+Ponto de entrada da API. Configura logging, CORS, banco de dados e registra
+as rotas. Inicializa o ToolRegistry e prepara o engine SQLAlchemy async.
 """
+
+from __future__ import annotations
 
 from fastapi import FastAPI
 
 from app.api.deps import get_app_name
-from app.api.routes import chat, health, providers, skills
+from app.api.routes import chat, conversations, health, memory, providers, skills, tasks
 from app.core.config import settings
 from app.core.logging import setup_logging
 from app.core.security import setup_cors
@@ -16,10 +19,7 @@ setup_logging()
 
 app = FastAPI(
     title="Gabizinha AI Backend",
-    description=(
-        "Backend do assistente pessoal Gabizinha AI para Android. "
-        "Fase 5: Tool Registry e tool calling."
-    ),
+    description=("Backend do assistente pessoal Gabizinha AI para Android. Fase 7: PostgreSQL, histórico e memória."),
     version="0.1.0",
     docs_url="/docs",
     redoc_url="/redoc",
@@ -34,6 +34,9 @@ app.include_router(health.router, prefix=settings.API_PREFIX)
 app.include_router(providers.router, prefix=settings.API_PREFIX)
 app.include_router(chat.router, prefix=settings.API_PREFIX)
 app.include_router(skills.router, prefix=settings.API_PREFIX)
+app.include_router(conversations.router, prefix=settings.API_PREFIX)
+app.include_router(memory.router, prefix=settings.API_PREFIX)
+app.include_router(tasks.router, prefix=settings.API_PREFIX)
 
 
 @app.get("/", include_in_schema=False)

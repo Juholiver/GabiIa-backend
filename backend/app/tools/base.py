@@ -50,9 +50,7 @@ class Tool(ABC):
     """Contrato abstrato para uma ferramenta registrada."""
 
     def __init__(self) -> None:
-        self._arguments_model: type[ToolArguments] | None = (
-            self._build_arguments_model()
-        )
+        self._arguments_model: type[ToolArguments] | None = self._build_arguments_model()
 
     @property
     @abstractmethod
