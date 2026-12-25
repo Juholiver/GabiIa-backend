@@ -103,10 +103,11 @@ class Memory(Base):
 
 
 class Task(Base):
-    """Tarefa ou lembrete do usuário (Fase 7 - notificações virão na Fase 8).
+    """Tarefa ou lembrete do usuário (Fase 8 - notificações preparadas).
 
     O backend apenas gerencia lembretes; não afirma que notificações
-    Android foram enviadas.
+    Android foram enviadas. O campo notification_sent marca se a
+    notificação já foi processada para disparo (preparação para Fase futura).
     """
 
     __tablename__ = "tasks"
@@ -118,6 +119,7 @@ class Task(Base):
     due_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     is_recurring: Mapped[bool] = mapped_column(default=False, nullable=False)
     is_completed: Mapped[bool] = mapped_column(default=False, nullable=False)
+    notification_sent: Mapped[bool] = mapped_column(default=False, nullable=False)
     created_at: Mapped[CreatedAt]
     updated_at: Mapped[UpdatedAt]
 

@@ -1,12 +1,13 @@
-"""Repositório de tarefas/lembretes (Fase 7).
+"""Repositório de tarefas/lembretes (Fase 8).
 
-Encapsula consultas SQL relacionadas a tarefas. As notificações
-Android serão preparadas na Fase 8.
+Encapsula consultas SQL relacionadas a tarefas. Inclui validações de
+datas no passado e suporte a recorrência. As notificações Android serão
+disparadas em uma fase futura — o backend apenas gerencia lembretes.
 """
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, UTC
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,7 +30,7 @@ class TaskRepository:
         """Lista tarefas do usuário."""
         query = select(Task).where(Task.user_id == user_id)
         if not include_completed:
-            query = query.where(not Task.is_completed)
+            query = query.where(Task.is_completed == False)  # noqa: E712
         query = query.order_by(Task.created_at.desc()).limit(limit)
         result = await self._session.execute(query)
         return list(result.scalars().all())
@@ -38,6 +39,37 @@ class TaskRepository:
         """Retorna uma tarefa específica do usuário."""
         result = await self._session.execute(select(Task).where(Task.id == task_id, Task.user_id == user_id))
         return result.scalar_one_or_none()
+
+    async def get_due_tasks(
+        self,
+        user_id: str,
+        now: datetime | None = None,
+    ) -> list[Task]:
+        """Retorna tarefas vencidas (due_date <= now) e não concluídas.
+
+        Usada para preparação de disparo de notificações (Fase futura).
+        """
+        if now is None:
+            now = datetime.now(UTC)
+        query = select(Task).where(
+            Task.user_id == user_id,
+            Task.is_completed == False,  # noqa: E712
+            Task.notification_sent == False,  # noqa: E712
+            Task.due_date.is_not(None),
+            Task.due_date <= now,
+        )
+        result = await self._session.execute(query)
+        return list(result.scalars().all())
+
+    async def mark_notification_sent(self, task_id: str, user_id: str) -> bool:
+        """Marca uma tarefa como notificação já enviada."""
+        task = await self.get_task(task_id, user_id)
+        if task is None:
+            return False
+        task.notification_sent = True
+        await self._session.commit()
+        await self._session.refresh(task)
+        return True
 
     async def create_task(
         self,

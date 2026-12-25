@@ -3,7 +3,7 @@
 Backend do assistente pessoal Gabizinha AI para Android (apenas backend nesta etapa).
 O frontend React Native será desenvolvido posteriormente e consumirá esta API REST.
 
-## Estrutura (Fase 7)
+## Estrutura (Fase 8)
 
 ```text
 backend/
@@ -12,7 +12,7 @@ backend/
 │   ├── main.py
 │   ├── core/
 │   │   ├── __init__.py
-│   │   ├── config.py      # pydantic-settings (inclui AI_PROVIDER, NVIDIA_*, OLLAMA_*, CHAT_*, SKILLS_*, TOOL_*, WEB_*, NEWS_*, DATABASE_URL)
+│   │   ├── config.py      # pydantic-settings (inclui AI_PROVIDER, NVIDIA_*, OLLAMA_*, CHAT_*, SKILLS_*, TOOL_*, WEB_*, NEWS_*, DATABASE_URL, DEFAULT_TIMEZONE)
 │   │   ├── logging.py     # logging configurado
 │   │   └── security.py    # CORS restrito por ambiente
 │   ├── api/
@@ -26,7 +26,7 @@ backend/
 │   │       ├── skills.py  # GET /api/v1/skills, GET /api/v1/skills/{name}
 │   │       ├── conversations.py  # GET/DELETE /api/v1/conversations/{id}
 │   │       ├── memory.py  # GET/POST/DELETE /api/v1/memory
-│   │       └── tasks.py  # CRUD /api/v1/tasks
+│   │       └── tasks.py  # CRUD /api/v1/tasks, due-reminders, notification-sent
 │   ├── agent/
 │   │   ├── __init__.py
 │   │   └── orchestrator.py  # AgentOrchestrator + personalidade Gabizinha + tool calling + persistência
@@ -37,7 +37,6 @@ backend/
 │   │   └── repositories/
 │   │       ├── __init__.py
 │   │       ├── conversation.py
-│   │       ├── message.py (via ConversationRepository)
 │   │       ├── memory.py
 │   │       └── task.py
 │   ├── providers/
@@ -79,11 +78,13 @@ backend/
 │   ├── test_chat.py
 │   ├── test_skills.py
 │   ├── test_tools.py
-│   └── test_database.py   # repositórios, serviços, isolamento (SQLite em memória)
+│   ├── test_database.py   # repositórios, serviços, isolamento (SQLite em memória)
+│   └── test_tasks.py      # tarefas/lembretes, validações, recorrência (SQLite em memória)
 ├── alembic/
 │   ├── env.py             # configuração do Alembic (async)
 │   └── versions/
-│       └── 0001_initial_schema.py
+│       ├── 0001_initial_schema.py
+│       └── 0002_add_notification_sent.py
 ├── alembic.ini            # configuração do Alembic
 ├── .env.example
 ├── .gitignore
@@ -149,6 +150,9 @@ NEWS_BASE_URL=https://gnews.io/api/v4/search
 
 # Banco de dados (Fase 7)
 DATABASE_URL=postgresql+asyncpg://gabizinha:gabizinha@localhost:5432/gabizinha
+
+# Tarefas e lembretes (Fase 8)
+DEFAULT_TIMEZONE=America/Sao_Paulo
 ```
 
 - `AI_PROVIDER`: `nvidia` ou `ollama`.
@@ -160,6 +164,7 @@ DATABASE_URL=postgresql+asyncpg://gabizinha:gabizinha@localhost:5432/gabizinha
 - `WEB_SEARCH_PROVIDER`: `none`, `brave` ou `tavily`. Requer `WEB_SEARCH_API_KEY`.
 - `NEWS_PROVIDER`: `none`, `gnews` ou `newsapi`. Requer `NEWS_API_KEY`.
 - `DATABASE_URL`: URL de conexão com PostgreSQL (driver asyncpg).
+- `DEFAULT_TIMEZONE`: fuso horário padrão para tarefas/lembretes do usuário.
 
 ## Pré-requisitos
 
@@ -239,6 +244,8 @@ docker compose up --build
 - Detalhes de uma memória: http://localhost:8000/api/v1/memory/{id} (GET, DELETE)
 - Tarefas: http://localhost:8000/api/v1/tasks (GET, POST)
 - Detalhes de uma tarefa: http://localhost:8000/api/v1/tasks/{id} (GET, PUT, DELETE)
+- Lembretes vencidos: http://localhost:8000/api/v1/tasks/due-reminders (GET)
+- Marcar notificação enviada: http://localhost:8000/api/v1/tasks/{id}/notification-sent (POST)
 - Swagger/OpenAPI: http://localhost:8000/docs
 - ReDoc: http://localhost:8000/redoc
 
@@ -294,7 +301,7 @@ $body = @{ key = "comida_favorita"; value = "pizza" } | ConvertTo-Json
 Invoke-RestMethod -Uri "http://localhost:8000/api/v1/memory" -Method Post -Body $body -ContentType "application/json"
 ```
 
-### Exemplo de uso de tarefas (PowerShell)
+### Exemplo de uso de tarefas/lembretes (PowerShell)
 
 Listar tarefas:
 
@@ -307,6 +314,18 @@ Criar tarefa:
 ```powershell
 $body = @{ title = "Estudar Python"; description = "Estudar FastAPI e SQLAlchemy" } | ConvertTo-Json
 Invoke-RestMethod -Uri "http://localhost:8000/api/v1/tasks" -Method Post -Body $body -ContentType "application/json"
+```
+
+Obter lembretes vencidos:
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8000/api/v1/tasks/due-reminders" -Method Get
+```
+
+Marcar notificação como enviada:
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8000/api/v1/tasks/{id}/notification-sent" -Method Post
 ```
 
 ## Segurança das Skills e ferramentas (Fases 4, 5 e 6)
@@ -333,6 +352,16 @@ Invoke-RestMethod -Uri "http://localhost:8000/api/v1/tasks" -Method Post -Body $
 - Memórias são explícitas e editáveis — não salvam automaticamente informações sensíveis.
 - Notificações Android para tarefas serão preparadas na Fase 8.
 
+## Tarefas e lembretes (Fase 8)
+
+- Timezone por usuário (padrão configurável via `DEFAULT_TIMEZONE`, não assume universalmente).
+- Validação de datas no passado: não permite criar/atualizar tarefas com `due_date` no passado.
+- Recorrência: suporte a tarefas recorrentes (`is_recurring`).
+- Campo `notification_sent`: marca se a notificação já foi processada (preparação para disparo de notificações Android em fase futura).
+- Endpoint `GET /api/v1/tasks/due-reminders`: retorna lembretes vencidos para disparo de notificação.
+- Endpoint `POST /api/v1/tasks/{id}/notification-sent`: marca uma tarefa como notificação já enviada.
+- O backend apenas gerencia lembretes; não afirma que notificações Android foram enviadas.
+
 ## Executar testes
 
 ```powershell
@@ -356,7 +385,7 @@ ruff format --check .
 - [x] Fase 5 — Tool Registry e tool calling
 - [x] Fase 6 — Pesquisa web e notícias (search_web, search_news)
 - [x] Fase 7 — PostgreSQL, histórico e memória
-- [ ] Fase 8 — Tarefas e lembretes (notificações Android) (próximo passo recomendado)
-- [ ] Fase 9 — Segurança, qualidade e observabilidade
+- [x] Fase 8 — Tarefas e lembretes (validação, recorrência, timezone)
+- [ ] Fase 9 — Segurança, qualidade e observabilidade (próximo passo recomendado)
 - [ ] Fase 10 — Docker, CI/CD e deploy
 - [ ] Fase 11 — API pronta para o React Native

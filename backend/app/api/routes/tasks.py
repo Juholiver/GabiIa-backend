@@ -1,7 +1,8 @@
-"""Rotas de tarefas/lembretes (Fase 7).
+"""Rotas de tarefas/lembretes (Fase 8).
 
-Endpoints CRUD para tarefas. Notificações Android serão preparadas
-na Fase 8 — o backend apenas gerencia lembretes.
+Endpoints CRUD para tarefas com validação de datas no passado,
+recorrência e timezone do usuário. Preparação para notificações
+Android (o backend apenas gerencia lembretes, não dispara notificações).
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db
 from app.database.repositories.task import TaskRepository
-from app.services.task import TaskService
+from app.services.task import TaskService, TaskServiceError
 
 router = APIRouter(tags=["tasks"])
 
@@ -75,7 +76,10 @@ async def create_task(
     user_id: str = Depends(_get_user_id),
 ) -> dict:
     """Cria uma nova tarefa."""
-    return await service.create_user_task(user_id, title, description, due_date, is_recurring)
+    try:
+        return await service.create_user_task(user_id, title, description, due_date, is_recurring)
+    except TaskServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
 
 @router.put(
@@ -94,15 +98,18 @@ async def update_task(
     user_id: str = Depends(_get_user_id),
 ) -> dict:
     """Atualiza uma tarefa."""
-    task = await service.update_user_task(
-        task_id,
-        user_id,
-        title=title,
-        description=description,
-        due_date=due_date,
-        is_recurring=is_recurring,
-        is_completed=is_completed,
-    )
+    try:
+        task = await service.update_user_task(
+            task_id,
+            user_id,
+            title=title,
+            description=description,
+            due_date=due_date,
+            is_recurring=is_recurring,
+            is_completed=is_completed,
+        )
+    except TaskServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     if task is None:
         raise HTTPException(status_code=404, detail="Tarefa não encontrada")
     return task
@@ -122,4 +129,35 @@ async def delete_task(
     """Deleta uma tarefa do usuário."""
     deleted = await service.delete_user_task(task_id, user_id)
     if not deleted:
+        raise HTTPException(status_code=404, detail="Tarefa não encontrada")
+
+
+@router.get(
+    "/tasks/due-reminders",
+    summary="Obter lembretes vencidos",
+    description="Retorna lembretes vencidos para disparo de notificação (preparação para Fase futura).",
+)
+async def get_due_reminders(
+    service: TaskService = Depends(_get_task_service),
+    user_id: str = Depends(_get_user_id),
+    now: datetime | None = Query(default=None),
+) -> list[dict]:
+    """Retorna lembretes vencidos para notificação."""
+    return await service.get_due_reminders(user_id, now)
+
+
+@router.post(
+    "/tasks/{task_id}/notification-sent",
+    summary="Marcar notificação como enviada",
+    description="Marca uma tarefa como notificação já processada (preparação para Fase futura).",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def mark_notification_sent(
+    task_id: str,
+    service: TaskService = Depends(_get_task_service),
+    user_id: str = Depends(_get_user_id),
+) -> None:
+    """Marca a notificação de uma tarefa como enviada."""
+    marked = await service.mark_notification_sent(task_id, user_id)
+    if not marked:
         raise HTTPException(status_code=404, detail="Tarefa não encontrada")

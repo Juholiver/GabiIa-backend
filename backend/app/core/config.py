@@ -70,5 +70,8 @@ class Settings(BaseSettings):
     # Banco de dados (Fase 7)
     DATABASE_URL: str = "postgresql+asyncpg://gabizinha:gabizinha@localhost:5432/gabizinha"
 
+    # Tarefas e lembretes (Fase 8)
+    DEFAULT_TIMEZONE: str = "America/Sao_Paulo"
+
 
 settings = Settings()
