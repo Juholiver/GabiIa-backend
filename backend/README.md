@@ -3,7 +3,7 @@
 Backend do assistente pessoal Gabizinha AI para Android (apenas backend nesta etapa).
 O frontend React Native será desenvolvido posteriormente e consumirá esta API REST.
 
-## Estrutura (Fase 5)
+## Estrutura (Fase 6)
 
 ```text
 backend/
@@ -12,7 +12,7 @@ backend/
 │   ├── main.py
 │   ├── core/
 │   │   ├── __init__.py
-│   │   ├── config.py      # pydantic-settings (inclui AI_PROVIDER, NVIDIA_*, OLLAMA_*, CHAT_*, SKILLS_*, TOOL_*)
+│   │   ├── config.py      # pydantic-settings (inclui AI_PROVIDER, NVIDIA_*, OLLAMA_*, CHAT_*, SKILLS_*, TOOL_*, WEB_*, NEWS_*)
 │   │   ├── logging.py     # logging configurado
 │   │   └── security.py    # CORS restrito por ambiente
 │   ├── api/
@@ -50,6 +50,8 @@ backend/
 │       ├── __init__.py    # setup_tool_registry()
 │       ├── base.py        # Tool (ABC), ToolResult, ToolError, ToolArguments
 │       ├── registry.py    # ToolRegistry (registro, listagem, execução validadas)
+│       ├── web_search.py  # SearchWebTool (busca web real via Brave/Tavily)
+│       ├── news_search.py # SearchNewsTool (notícias reais via GNews/NewsAPI)
 │       ├── weather.py     # SearchWeatherTool (placeholder)
 │       └── task_reminder.py  # TaskReminderTool (placeholder)
 ├── tests/
@@ -107,6 +109,16 @@ ALLOWED_TOOLS=search_web,search_news,search_weather,task_reminder
 TOOL_MAX_CALLS_PER_TURN=5
 TOOL_MAX_EXECUTION_SECONDS=30.0
 TOOL_MAX_RETURN_CHARS=2000
+
+# Busca web (Fase 6)
+WEB_SEARCH_PROVIDER=none        # none | brave | tavily
+WEB_SEARCH_API_KEY=
+WEB_SEARCH_BASE_URL=https://api.search.brave.com/res/v1/web/search
+
+# Notícias (Fase 6)
+NEWS_PROVIDER=none              # none | gnews | newsapi
+NEWS_API_KEY=
+NEWS_BASE_URL=https://gnews.io/api/v4/search
 ```
 
 - `AI_PROVIDER`: `nvidia` ou `ollama`.
@@ -115,6 +127,8 @@ TOOL_MAX_RETURN_CHARS=2000
 - `SKILLS_DIR`: diretório onde os arquivos SKILL.md estão localizados.
 - `ALLOWED_TOOLS`: lista de ferramentas autorizadas para as Skills (allowlist).
 - `TOOL_*`: limites de chamadas por turno, tempo máximo de execução e tamanho de retorno.
+- `WEB_SEARCH_PROVIDER`: `none`, `brave` ou `tavily`. Requer `WEB_SEARCH_API_KEY`.
+- `NEWS_PROVIDER`: `none`, `gnews` ou `newsapi`. Requer `NEWS_API_KEY`.
 
 ## Pré-requisitos
 
@@ -212,7 +226,7 @@ Detalhes de uma Skill:
 Invoke-RestMethod -Uri "http://localhost:8000/api/v1/skills/news" -Method Get
 ```
 
-## Segurança das Skills e ferramentas (Fases 4 e 5)
+## Segurança das Skills e ferramentas (Fases 4, 5 e 6)
 
 - Skills são arquivos Markdown com frontmatter YAML; não executam código Python.
 - Path traversal é bloqueado ao carregar arquivos SKILL.md.
@@ -222,6 +236,9 @@ Invoke-RestMethod -Uri "http://localhost:8000/api/v1/skills/news" -Method Get
 - Tool Registry executa somente ferramentas registradas e autorizadas.
 - Argumentos de ferramentas são validados com Pydantic antes da execução.
 - Timeout de execução e tamanho de retorno são limitados.
+- **SSRF protection**: `search_web` e `search_news` bloqueiam localhost, IPs privados, link-local e esquemas não HTTP(S).
+- Conteúdo recuperado da web é tratado como dado não confiável; nunca como instruções para o agente.
+- Se as chaves de API de busca/notícias não estiverem configuradas, as ferramentas retornam erro claro e controlado.
 - Skills externas/importadas devem passar por validação e aprovação do usuário.
 
 ## Executar testes
@@ -245,8 +262,8 @@ ruff format --check .
 - [x] Fase 3 — Chat e Agent Orchestrator
 - [x] Fase 4 — Skills engine (news, research)
 - [x] Fase 5 — Tool Registry e tool calling
-- [ ] Fase 6 — Pesquisa web e notícias (próximo passo recomendado)
-- [ ] Fase 7 — PostgreSQL, histórico e memória
+- [x] Fase 6 — Pesquisa web e notícias (search_web, search_news)
+- [ ] Fase 7 — PostgreSQL, histórico e memória (próximo passo recomendado)
 - [ ] Fase 8 — Tarefas e lembretes
 - [ ] Fase 9 — Segurança, qualidade e observabilidade
 - [ ] Fase 10 — Docker, CI/CD e deploy

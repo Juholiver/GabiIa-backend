@@ -59,5 +59,15 @@ class Settings(BaseSettings):
     TOOL_MAX_EXECUTION_SECONDS: float = 30.0
     TOOL_MAX_RETURN_CHARS: int = 2000
 
+    # Busca web (Fase 6)
+    WEB_SEARCH_PROVIDER: str = "none"  # none | brave | tavily
+    WEB_SEARCH_API_KEY: str = ""
+    WEB_SEARCH_BASE_URL: str = "https://api.search.brave.com/res/v1/web/search"
+
+    # Notícias (Fase 6)
+    NEWS_PROVIDER: str = "none"  # none | gnews | newsapi
+    NEWS_API_KEY: str = ""
+    NEWS_BASE_URL: str = "https://gnews.io/api/v4/search"
+
 
 settings = Settings()

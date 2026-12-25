@@ -7,16 +7,19 @@ timeout, ferramenta não autorizada e execução bem-sucedida.
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 
 from app.agent.orchestrator import AgentOrchestrator
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.tools.base import Tool, ToolArguments, ToolError, ToolResult
+from app.tools.news_search import SearchNewsTool
 from app.tools.registry import ToolRegistry
 from app.tools.task_reminder import TaskReminderTool
 from app.tools.weather import SearchWeatherTool
+from app.tools.web_search import SearchWebTool
 
 # ---------------------------------------------------------------------------
 # Ferramentas fake para teste
@@ -315,3 +318,341 @@ async def test_orchestrator_max_tool_cycles() -> None:
 
     assert "limite máximo" in result["message"]
     assert len(result["tools_used"]) == settings.CHAT_MAX_TOOL_CYCLES
+
+
+# ---------------------------------------------------------------------------
+# SearchWebTool (Fase 6)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_search_web_tool_not_configured() -> None:
+    """Sem chave de API configurada, retorna erro claro."""
+
+    cfg = Settings(WEB_SEARCH_PROVIDER="brave", WEB_SEARCH_API_KEY="")
+    tool = SearchWebTool()
+
+    with patch("app.tools.web_search.settings", cfg):
+        result = await tool.execute({"query": "notícias hoje", "max_results": 5})
+
+    assert result.success is False
+    assert "não configurado" in result.error
+
+
+@pytest.mark.asyncio
+async def test_search_web_tool_brave_success() -> None:
+    """Busca web com Brave retorna resultados normalizados."""
+
+    cfg = Settings(
+        WEB_SEARCH_PROVIDER="brave",
+        WEB_SEARCH_API_KEY="fake-key",
+        WEB_SEARCH_BASE_URL="https://api.search.brave.com/res/v1/web/search",
+    )
+
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.json = MagicMock(
+        return_value={
+            "web": {
+                "results": [
+                    {
+                        "title": "Notícia sobre tecnologia",
+                        "description": "Resumo da notícia",
+                        "url": "https://exemplo.com/noticia",
+                        "source": "Exemplo",
+                        "age": "1 dia",
+                    },
+                    {
+                        "title": "Outra notícia",
+                        "description": "Outro resumo",
+                        "url": "https://exemplo.com/noticia2",
+                        "source": "Exemplo",
+                        "age": "2 dias",
+                    },
+                ]
+            }
+        }
+    )
+    mock_response.raise_for_status = MagicMock()
+
+    mock_client = MagicMock()
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=False)
+    mock_client.get = AsyncMock(return_value=mock_response)
+
+    tool = SearchWebTool()
+
+    with (
+        patch("app.tools.web_search.settings", cfg),
+        patch("app.tools.web_search.httpx.AsyncClient", return_value=mock_client),
+    ):
+        result = await tool.execute({"query": "tecnologia", "max_results": 5})
+
+    assert result.success is True
+    results = result.data["results"]
+    assert len(results) == 2
+    assert results[0]["title"] == "Notícia sobre tecnologia"
+    assert results[0]["snippet"] == "Resumo da notícia"
+    assert results[0]["url"] == "https://exemplo.com/noticia"
+    assert results[0]["source"] == "Exemplo"
+    assert results[0]["date"] == "1 dia"
+    assert result.data["provider"] == "brave"
+
+
+@pytest.mark.asyncio
+async def test_search_web_tool_tavily_success() -> None:
+    """Busca web com Tavily retorna resultados normalizados."""
+
+    cfg = Settings(
+        WEB_SEARCH_PROVIDER="tavily",
+        WEB_SEARCH_API_KEY="fake-key",
+        WEB_SEARCH_BASE_URL="https://api.tavily.com/search",
+    )
+
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.json = MagicMock(
+        return_value={
+            "results": [
+                {
+                    "title": "Tavily result",
+                    "content": "Tavily snippet",
+                    "url": "https://tavily.example.com",
+                    "source": "Tavily",
+                    "published_date": "2026-12-24",
+                }
+            ]
+        }
+    )
+    mock_response.raise_for_status = MagicMock()
+
+    mock_client = MagicMock()
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=False)
+    mock_client.post = AsyncMock(return_value=mock_response)
+
+    tool = SearchWebTool()
+
+    with (
+        patch("app.tools.web_search.settings", cfg),
+        patch("app.tools.web_search.httpx.AsyncClient", return_value=mock_client),
+    ):
+        result = await tool.execute({"query": "tavily", "max_results": 5})
+
+    assert result.success is True
+    results = result.data["results"]
+    assert len(results) == 1
+    assert results[0]["title"] == "Tavily result"
+    assert results[0]["snippet"] == "Tavily snippet"
+    assert results[0]["source"] == "Tavily"
+    assert result.data["provider"] == "tavily"
+
+
+@pytest.mark.asyncio
+async def test_search_web_tool_timeout() -> None:
+    """Timeout na busca web retorna erro controlado."""
+
+    cfg = Settings(
+        WEB_SEARCH_PROVIDER="brave",
+        WEB_SEARCH_API_KEY="fake-key",
+    )
+
+    mock_client = MagicMock()
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=False)
+    mock_client.get = AsyncMock(side_effect=httpx.TimeoutException("timeout"))
+
+    tool = SearchWebTool()
+
+    with (
+        patch("app.tools.web_search.settings", cfg),
+        patch("app.tools.web_search.httpx.AsyncClient", return_value=mock_client),
+    ):
+        result = await tool.execute({"query": "teste", "max_results": 5})
+
+    assert result.success is False
+    assert "Tempo limite" in result.error
+
+
+@pytest.mark.asyncio
+async def test_search_web_tool_invalid_provider() -> None:
+    """Provedor inválido retorna erro claro."""
+
+    cfg = Settings(
+        WEB_SEARCH_PROVIDER="invalido",
+        WEB_SEARCH_API_KEY="fake-key",
+    )
+
+    tool = SearchWebTool()
+
+    with patch("app.tools.web_search.settings", cfg):
+        result = await tool.execute({"query": "teste", "max_results": 5})
+
+    assert result.success is False
+    assert "não suportado" in result.error
+
+
+# ---------------------------------------------------------------------------
+# SearchNewsTool (Fase 6)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_search_news_tool_not_configured() -> None:
+    """Sem chave de API configurada, retorna erro claro."""
+
+    cfg = Settings(NEWS_PROVIDER="gnews", NEWS_API_KEY="")
+    tool = SearchNewsTool()
+
+    with patch("app.tools.news_search.settings", cfg):
+        result = await tool.execute({"query": "notícias", "max_results": 5})
+
+    assert result.success is False
+    assert "não configurado" in result.error
+
+
+@pytest.mark.asyncio
+async def test_search_news_tool_gnews_success() -> None:
+    """Busca de notícias com GNews retorna resultados normalizados."""
+
+    cfg = Settings(
+        NEWS_PROVIDER="gnews",
+        NEWS_API_KEY="fake-key",
+        NEWS_BASE_URL="https://gnews.io/api/v4/search",
+    )
+
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.json = MagicMock(
+        return_value={
+            "articles": [
+                {
+                    "title": "Notícia do GNews",
+                    "description": "Resumo do GNews",
+                    "url": "https://gnews.example.com/noticia",
+                    "source": {"name": "Fonte GNews"},
+                    "publishedAt": "2026-12-24T10:00:00Z",
+                }
+            ]
+        }
+    )
+    mock_response.raise_for_status = MagicMock()
+
+    mock_client = MagicMock()
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=False)
+    mock_client.get = AsyncMock(return_value=mock_response)
+
+    tool = SearchNewsTool()
+
+    with (
+        patch("app.tools.news_search.settings", cfg),
+        patch("app.tools.news_search.httpx.AsyncClient", return_value=mock_client),
+    ):
+        result = await tool.execute(
+            {"query": "tecnologia", "max_results": 5, "language": "pt"}
+        )
+
+    assert result.success is True
+    results = result.data["results"]
+    assert len(results) == 1
+    assert results[0]["title"] == "Notícia do GNews"
+    assert results[0]["snippet"] == "Resumo do GNews"
+    assert results[0]["url"] == "https://gnews.example.com/noticia"
+    assert results[0]["source"] == "Fonte GNews"
+    assert results[0]["date"] == "2026-12-24T10:00:00Z"
+    assert result.data["provider"] == "gnews"
+
+
+@pytest.mark.asyncio
+async def test_search_news_tool_newsapi_success() -> None:
+    """Busca de notícias com NewsAPI retorna resultados normalizados."""
+
+    cfg = Settings(
+        NEWS_PROVIDER="newsapi",
+        NEWS_API_KEY="fake-key",
+        NEWS_BASE_URL="https://newsapi.org/v2/everything",
+    )
+
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.json = MagicMock(
+        return_value={
+            "articles": [
+                {
+                    "title": "Notícia do NewsAPI",
+                    "description": "Resumo do NewsAPI",
+                    "url": "https://newsapi.example.com/noticia",
+                    "source": {"name": "Fonte NewsAPI"},
+                    "publishedAt": "2026-12-24T10:00:00Z",
+                }
+            ]
+        }
+    )
+    mock_response.raise_for_status = MagicMock()
+
+    mock_client = MagicMock()
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=False)
+    mock_client.get = AsyncMock(return_value=mock_response)
+
+    tool = SearchNewsTool()
+
+    with (
+        patch("app.tools.news_search.settings", cfg),
+        patch("app.tools.news_search.httpx.AsyncClient", return_value=mock_client),
+    ):
+        result = await tool.execute(
+            {"query": "tecnologia", "max_results": 5, "language": "pt"}
+        )
+
+    assert result.success is True
+    results = result.data["results"]
+    assert len(results) == 1
+    assert results[0]["title"] == "Notícia do NewsAPI"
+    assert results[0]["source"] == "Fonte NewsAPI"
+    assert result.data["provider"] == "newsapi"
+
+
+@pytest.mark.asyncio
+async def test_search_news_tool_timeout() -> None:
+    """Timeout na busca de notícias retorna erro controlado."""
+
+    cfg = Settings(
+        NEWS_PROVIDER="gnews",
+        NEWS_API_KEY="fake-key",
+    )
+
+    mock_client = MagicMock()
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=False)
+    mock_client.get = AsyncMock(side_effect=httpx.TimeoutException("timeout"))
+
+    tool = SearchNewsTool()
+
+    with (
+        patch("app.tools.news_search.settings", cfg),
+        patch("app.tools.news_search.httpx.AsyncClient", return_value=mock_client),
+    ):
+        result = await tool.execute({"query": "teste", "max_results": 5})
+
+    assert result.success is False
+    assert "Tempo limite" in result.error
+
+
+@pytest.mark.asyncio
+async def test_search_news_tool_invalid_provider() -> None:
+    """Provedor inválido de notícias retorna erro claro."""
+
+    cfg = Settings(
+        NEWS_PROVIDER="invalido",
+        NEWS_API_KEY="fake-key",
+    )
+
+    tool = SearchNewsTool()
+
+    with patch("app.tools.news_search.settings", cfg):
+        result = await tool.execute({"query": "teste", "max_results": 5})
+
+    assert result.success is False
+    assert "não suportado" in result.error
