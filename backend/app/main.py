@@ -24,7 +24,7 @@ setup_logging()
 app = FastAPI(
     title="Gabizinha AI Backend",
     description=(
-        "Backend do assistente pessoal Gabizinha AI para Android. Fase 9: Segurança, qualidade e observabilidade."
+        "Backend do assistente pessoal Gabizinha AI para Android. Contrato para o frontend em docs/api.md (Fase 11)."
     ),
     version="0.1.0",
     docs_url="/docs",

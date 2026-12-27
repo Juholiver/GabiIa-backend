@@ -409,6 +409,20 @@ docker compose -f infra/docker-compose.yml logs -f backend
 docker compose -f infra/docker-compose.yml down
 ```
 
+## Contrato da API para o React Native (Fase 11)
+
+O contrato completo que o frontend consumirá está em
+[`docs/api.md`](../docs/api.md), com todos os endpoints, autenticação, schemas,
+erros, limites e exemplos. A especificação OpenAPI gerada do código está em
+[`docs/openapi.json`](../docs/openapi.json) e o Swagger interativo em `/docs`.
+
+Pontos de atenção para o client:
+
+- `POST /api/v1/chat`, `POST /api/v1/auth/*` usam **JSON body**.
+- `POST /api/v1/memory` e `POST/PUT /api/v1/tasks` usam **query parameters**.
+- Erros seguem `{"detail": "..."}`; `401` = relogar, `429` = backoff.
+- Nenhuma chave de provedor de IA é exposta ao mobile.
+
 ## Executar testes
 
 ```powershell
@@ -435,4 +449,4 @@ ruff format --check .
 - [x] Fase 8 — Tarefas e lembretes (validação, recorrência, timezone)
 - [x] Fase 9 — Segurança, qualidade e observabilidade (JWT, rate limiting, logs estruturados, health detalhado)
 - [x] Fase 10 — Docker, CI/CD e deploy (Dockerfile non-root, Compose, GitHub Actions, guia de deploy)
-- [ ] Fase 11 — API pronta para o React Native
+- [x] Fase 11 — API pronta para o React Native (contrato em `docs/api.md` + `docs/openapi.json`)

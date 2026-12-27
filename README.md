@@ -56,6 +56,8 @@ O CI (GitHub Actions) executa esses mesmos passos em todo push/PR para `master`.
 ## Documentação
 
 - Backend, endpoints e variáveis: [`backend/README.md`](backend/README.md)
+- **API para o React Native (contrato completo)**: [`docs/api.md`](docs/api.md)
+- Especificação OpenAPI (gerada): [`docs/openapi.json`](docs/openapi.json)
 - Deploy (Render/VPS, HTTPS, rollback, backup): [`docs/deploy.md`](docs/deploy.md)
 - Plano de fases: [`PROMPT.md`](PROMPT.md)
 
@@ -64,7 +66,7 @@ O CI (GitHub Actions) executa esses mesmos passos em todo push/PR para `master`.
 - [x] Fases 0–9 — fundação, provedores, chat, skills, tools, busca, banco,
       tarefas e segurança
 - [x] Fase 10 — Docker, CI/CD e deploy
-- [ ] Fase 11 — API pronta para o React Native
+- [x] Fase 11 — API pronta para o React Native
 
 ## Segurança
 
