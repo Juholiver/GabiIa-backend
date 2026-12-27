@@ -17,6 +17,7 @@ from app.agent.orchestrator import AgentOrchestrator, OrchestratorError
 from app.api.deps import get_db
 from app.auth.dependencies import get_current_user
 from app.database.repositories.conversation import ConversationRepository
+from app.providers.base import AIProviderError
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.conversation import ConversationService
 
@@ -61,6 +62,10 @@ async def chat(
         return ChatResponse(**result)
     except OrchestratorError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except AIProviderError as exc:
+        # get_provider() lança AIProviderError no __init__ do orquestrador
+        # quando o provedor não está configurado (ex.: sem NVIDIA_API_KEY).
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=500,

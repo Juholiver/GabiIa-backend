@@ -129,7 +129,10 @@ async def get_current_user_info(
     db: AsyncSession = Depends(get_db),
 ) -> UserInfo:
     """Retorna as informações do usuário autenticado."""
-    user = await _get_user_by_username(db, user_id)
+    # user_id é o `sub` do JWT, que contém o UUID primário do usuário
+    # (não o username) — busca por id, não por username.
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
     if user is None:
         raise HTTPException(
             status_code=401,

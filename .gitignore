@@ -37,3 +37,6 @@ Thumbs.db
 
 # Docker
 .dockerignore
+.neon
+node_modules/
+.env.local
