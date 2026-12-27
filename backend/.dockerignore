@@ -1,23 +1,41 @@
-# Docker ignore para o backend
-__pycache__/
-*.py[cod]
-*$py.class
+# Docker ignore para o backend Gabizinha AI (Fase 10)
+
+# Ambiente virtual e caches Python
 .venv/
 venv/
 .env
-.env.local
-.env.production
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.eggs/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# IDE e editores
 .vscode/
 .idea/
 *.swp
 *.swo
-.DS_Store
-Thumbs.db
-.pytest_cache/
-.coverage
-htmlcov/
-dist/
-build/
-*.egg-info/
+*~
+
+# Git
 .git/
 .gitignore
+
+# Logs
+*.log
+logs/
+
+# NÃO ignorar alembic/versions/*.py: as migrations são obrigatórias
+# na imagem porque o CMD executa `alembic upgrade head`.
+
+# Documentação não necessária na imagem (raiz do contexto apenas;
+# os SKILL.md em subdiretórios devem permanecer na imagem)
+/README.md

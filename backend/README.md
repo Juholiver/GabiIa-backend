@@ -3,7 +3,7 @@
 Backend do assistente pessoal Gabizinha AI para Android (apenas backend nesta etapa).
 O frontend React Native será desenvolvido posteriormente e consumirá esta API REST.
 
-## Estrutura (Fase 9)
+## Estrutura (Fase 10)
 
 ```text
 backend/
@@ -377,6 +377,38 @@ Invoke-RestMethod -Uri "http://localhost:8000/api/v1/tasks/due-reminders" -Metho
 - Endpoint `POST /api/v1/tasks/{id}/notification-sent`: marca uma tarefa como notificação já enviada.
 - O backend apenas gerencia lembretes; não afirma que notificações Android foram enviadas.
 
+## Docker e CI/CD (Fase 10)
+
+- **Dockerfile** (`backend/Dockerfile`): base `python:3.12-slim` fixada,
+  execução como usuário não-root (`gabizinha`), migrations via
+  `alembic upgrade head` antes do Uvicorn.
+- **Docker Compose** (`infra/docker-compose.yml`): API + PostgreSQL 16 com
+  healthchecks, `restart: unless-stopped` e volume persistente para o banco.
+- **`.dockerignore`**: mantém as migrations na imagem (obrigatório para o
+  `alembic upgrade head`) e exclui caches, `.env` e docs.
+- **CI** (`.github/workflows/backend-ci.yml`): em todo push/PR para `master`
+  roda `ruff check`, `ruff format --check`, `pytest -q` (com PostgreSQL como
+  serviço) e só então builda a imagem Docker.
+- **Deploy**: guia completo em [`docs/deploy.md`](../docs/deploy.md)
+  (variáveis de produção, Render e VPS, HTTPS, secrets, rollback, logs e
+  backup). Nenhum deploy real foi executado.
+
+### Comandos Docker
+
+```powershell
+# Subir tudo (raiz do repositório)
+docker compose -f infra/docker-compose.yml up --build
+
+# Apenas o banco
+docker compose -f infra/docker-compose.yml up -d db
+
+# Logs
+docker compose -f infra/docker-compose.yml logs -f backend
+
+# Parar
+docker compose -f infra/docker-compose.yml down
+```
+
 ## Executar testes
 
 ```powershell
@@ -402,5 +434,5 @@ ruff format --check .
 - [x] Fase 7 — PostgreSQL, histórico e memória
 - [x] Fase 8 — Tarefas e lembretes (validação, recorrência, timezone)
 - [x] Fase 9 — Segurança, qualidade e observabilidade (JWT, rate limiting, logs estruturados, health detalhado)
-- [ ] Fase 10 — Docker, CI/CD e deploy (próximo passo recomendado)
+- [x] Fase 10 — Docker, CI/CD e deploy (Dockerfile non-root, Compose, GitHub Actions, guia de deploy)
 - [ ] Fase 11 — API pronta para o React Native

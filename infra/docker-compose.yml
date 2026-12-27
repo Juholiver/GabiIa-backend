@@ -1,4 +1,4 @@
-# Docker Compose — Gabizinha AI Backend (Fase 7)
+# Docker Compose — Gabizinha AI Backend (Fase 10)
 # Sobe a API FastAPI + PostgreSQL para desenvolvimento local.
 
 services:
@@ -13,6 +13,7 @@ services:
       - "5432:5432"
     volumes:
       - gabizinha_db_data:/var/lib/postgresql/data
+    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U gabizinha -d gabizinha"]
       interval: 5s
@@ -58,8 +59,19 @@ services:
       DATABASE_URL: postgresql+asyncpg://gabizinha:gabizinha@db:5432/gabizinha
     ports:
       - "8000:8000"
-    volumes:
-      - ./backend:/app/backend
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     command: >
       sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
 

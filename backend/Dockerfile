@@ -1,11 +1,11 @@
-# Dockerfile do backend Gabizinha AI (Fase 7)
+# Dockerfile do backend Gabizinha AI (Fase 10)
 # Imagem base segura, versão fixada, usuário não-root.
 
 FROM python:3.12-slim
 
 WORKDIR /app
 
-# Instala dependências do sistema (necessário para asyncpg/psycopg)
+# Instala dependências do sistema necessárias para asyncpg
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     libpq-dev \
@@ -24,5 +24,8 @@ RUN useradd --create-home --shell /bin/bash gabizinha && \
     chown -R gabizinha:gabizinha /app
 USER gabizinha
 
-# Roda migrações e inicia a API
+# Expõe a porta da aplicação
+EXPOSE 8000
+
+# Roda migrations e inicia a API
 CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
