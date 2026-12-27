@@ -248,6 +248,10 @@ class AgentOrchestrator:
             previous_messages = await self._conversation_service.get_conversation_messages(
                 conv_id, self._user_id, limit=10
             )
+            # Envia ao provider apenas role/content: os dicts do banco têm
+            # campos extras (id, created_at) que a API rejeita com 422
+            # ("input rejected by content safety screening").
+            previous_messages = [{"role": m["role"], "content": m["content"]} for m in previous_messages]
             # Salva a mensagem do usuário
             await self._conversation_service.add_message(conv_id, self._user_id, "user", user_message.strip())
 
