@@ -32,7 +32,51 @@ Regras:
    fala apenas com este backend.
 3. Rotacione `SECRET_KEY` com cuidado: invalida todos os tokens JWT emitidos.
 
-## 2. Build e verificação local da imagem
+## 2. Banco de dados — Neon (recomendado)
+
+[Neon](https://neon.com) é PostgreSQL serverless com **plano gratuito**
+(~0.5 GB de storage, branching e autoscaling). É o banco sugerido para
+produção deste projeto.
+
+### Configuração
+
+1. Crie a conta em https://console.neon.tech (GitHub login é o mais rápido).
+2. Crie um projeto (região perto do deploy; ex.: `us-east-2` ou `sa-east-1`).
+3. No painel, abra **Connection Details** e copie a string **Pooled
+   connection** (aparece como `postgresql://...`).
+4. Ajuste para o formato do backend:
+
+   | String do Neon | String do backend |
+   |---|---|
+   | `postgresql://user:senha@ep-xxx.neon.tech/neondb?sslmode=require` | `postgresql+asyncpg://user:senha@ep-xxx.neon.tech/neondb?ssl=require` |
+
+   Mudanças: `postgres://` → `postgresql+asyncpg://` e
+   `sslmode=require` → `ssl=require`. **Use a opção Pooled** (o backend usa
+   pool de conexões; a direta (`ep-xxx`) satura rápido em serverless).
+
+5. Coloque o resultado no `DATABASE_URL` do `.env` (local) ou nas variáveis
+   de ambiente do provedor de deploy (produção).
+
+### Migrations no Neon
+
+```powershell
+# Com o .env apontando para o Neon, na pasta backend:
+alembic upgrade head
+```
+
+Também roda automaticamente a cada deploy (o `Dockerfile` executa antes do
+Uvicorn subir).
+
+### Boas práticas
+
+- ✅ `?ssl=require` — o Neon exige SSL; sem ele a conexão é recusada.
+- ✅ Guarde a senha em secret/`.env` nunca commitado.
+- ❌ Não use a string de **Branch** de produção em dev — crie uma branch
+  de desenvolvimento no Neon (função gratuita) para testes locais.
+- **Backup:** o Neon faz backup automático de todas as branches (mesmo no
+  plano gratuito). Para restore/branching, use o painel deles.
+
+## 3. Build e verificação local da imagem
 
 ```powershell
 # Na raiz do repositório (PowerShell)
@@ -56,7 +100,7 @@ docker compose -f infra/docker-compose.yml up -d db
 O container executa `alembic upgrade head` automaticamente na subida, portanto
 **as migrations rodam a cada deploy** de forma atômica antes do Uvicorn subir.
 
-## 3. CI (GitHub Actions)
+## 4. CI (GitHub Actions)
 
 Workflow: `.github/workflows/backend-ci.yml`
 
@@ -70,7 +114,7 @@ Secrets opcionais do repositório GitHub:
 
 - `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` — habilitam o push da imagem.
 
-## 4. Opção A — Render (PaaS)
+## 5. Opção A — Render (PaaS)
 
 1. Crie um **Web Service** apontando para o repositório.
 2. **Runtime**: Docker (usa o `backend/Dockerfile`).
@@ -84,7 +128,7 @@ Secrets opcionais do repositório GitHub:
    `*.onrender.com`; use domínio próprio apontando para o serviço.
 7. Health check path: `/api/v1/health`.
 
-## 5. Opção B — VPS com Docker
+## 6. Opção B — VPS com Docker
 
 1. Servidor Linux com Docker e Docker Compose instalados.
 2. Clone o repositório no servidor (ou use a imagem publicada no Docker Hub).
@@ -109,7 +153,7 @@ api.seudominio.com {
 }
 ```
 
-## 6. Rollback
+## 7. Rollback
 
 1. Identifique o último commit saudável: `git log --oneline`.
 2. Reverta e redesploye:
@@ -126,7 +170,7 @@ api.seudominio.com {
 4. Verifique o health check após o rollback:
    `GET /api/v1/health` e `GET /api/v1/health/detailed`.
 
-## 7. Logs
+## 8. Logs
 
 - **Docker local/VPS**: `docker compose -f infra/docker-compose.yml logs -f backend`
 - **Render**: painel → Web Service → Logs.
@@ -135,7 +179,7 @@ api.seudominio.com {
 - Sem acesso a stack traces no cliente: erros HTTP retornam apenas
   `detail` seguro; o detalhe fica no log.
 
-## 8. Backup do banco
+## 9. Backup do banco
 
 **PostgreSQL gerenciado (Render, RDS, etc.):** ative backups automáticos
 retidos por pelo menos 7 dias e teste o restore periodicamente.
@@ -155,7 +199,7 @@ docker compose -f infra/docker-compose.yml exec -T db \
 Agende com `cron` (ex.: diário às 3h) e guarde o backup fora do servidor
 (ex.: bucket de storage com retenção configurada).
 
-## 9. Checklist de produção
+## 10. Checklist de produção
 
 - [ ] `APP_ENV=production`
 - [ ] `SECRET_KEY` forte e fora do Git
