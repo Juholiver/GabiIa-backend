@@ -35,8 +35,7 @@ logs/
 .DS_Store
 Thumbs.db
 
-# Docker
-.dockerignore
+# Docker (o .dockerignore é configuração versionada — não ignorar)
 .neon
 node_modules/
 .env.local

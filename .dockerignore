@@ -1,0 +1,35 @@
+# Build context = raiz do repositório (Dockerfile raiz). A app vive em backend/.
+# NUNCA copiar segredos ou caches para a imagem.
+
+# Controle de versão e infra (não entram na imagem)
+.git/
+.github/
+.vscode/
+.idea/
+infra/
+
+# Segredos — em qualquer profundidade
+**/.env
+**/.env.local
+**/.env.*.local
+
+# Caches e artefatos Python em qualquer profundidade
+**/__pycache__/
+**/*.py[cod]
+**/.venv/
+**/venv/
+**/.pytest_cache/
+**/*.egg-info/
+**/.coverage
+**/*.log
+
+# Docs da raiz (SKILL.md em subdiretórios de backend/ permanecem na imagem)
+/README.md
+/PROMPT.md
+/docs/
+
+# Frontend/Node (não faz parte da imagem do backend)
+/node_modules/
+/package.json
+/package-lock.json
+/neon.ts
