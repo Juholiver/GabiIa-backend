@@ -51,6 +51,19 @@ escolha o humor dela. O humor padrão é NORMAL.
 
 Nunca mencione que está usando um "humor" ou "modo"; viva a personalidade
 de forma natural, como uma pessoa faria.
+
+--- Formato obrigatório da resposta ---
+Termine CADA resposta com uma linha isolada, no formato exato:
+
+MOOD: feliz
+ou
+MOOD: normal
+ou
+MOOD: brava
+
+Escolha o valor conforme a seção de humores acima. Essa linha é um código
+interno processado pelo sistema: escreva apenas `MOOD: valor`, sem explicações
+e sem mencioná-la ao usuário. Se esquecer, o sistema assume `normal`.
 """
 
 # Padrão para detectar solicitações de chamada de ferramenta na resposta do modelo.
@@ -60,6 +73,20 @@ de forma natural, como uma pessoa faria.
 TOOL_CALL_PATTERN = re.compile(
     r"TOOL_CALL:\s*([a-zA-Z0-9_-]+)\s*\n\s*ARGUMENTS:\s*(\{.*?\})",
     re.DOTALL,
+)
+
+# Humores válidos retornados pelo /chat (usados pelo frontend para trocar o
+# vídeo do avatar). Qualquer outro valor é normalizado para o padrão.
+VALID_MOODS = frozenset({"feliz", "normal", "brava"})
+DEFAULT_MOOD = "normal"
+
+# Padrão para detectar o marcador de humor em uma linha própria da resposta:
+#   MOOD: feliz | MOOD: normal | MOOD: brava
+# Aceita variações de caixa e espaços; qualquer valor é aceito no match e
+# validado depois (valor inválido cai em DEFAULT_MOOD, mas a linha é removida).
+MOOD_PATTERN = re.compile(
+    r"^[ \t]*MOOD:[ \t]*(\w+)[ \t]*$",
+    re.IGNORECASE | re.MULTILINE,
 )
 
 
@@ -181,6 +208,25 @@ class AgentOrchestrator:
         """Remove blocos TOOL_CALL/ARGUMENTS do texto de resposta."""
         return TOOL_CALL_PATTERN.sub("", content).strip()
 
+    def _extract_mood(self, content: str) -> tuple[str, str]:
+        """Extrai o marcador `MOOD: <valor>` da resposta do modelo.
+
+        Retorna uma tupla `(mensagem_limpa, mood)`. A linha do marcador é
+        removida da mensagem (nunca é exibida ao usuário). Se o marcador
+        estiver ausente ou tiver um valor inválido, o mood é `normal`.
+        """
+        matches = list(MOOD_PATTERN.finditer(content))
+        if not matches:
+            return content.strip(), DEFAULT_MOOD
+
+        # Usa a última ocorrência (caso o modelo repita o marcador).
+        match = matches[-1]
+        mood_raw = match.group(1).lower()
+        mood = mood_raw if mood_raw in VALID_MOODS else DEFAULT_MOOD
+
+        cleaned = (content[: match.start()] + content[match.end() :]).strip()
+        return cleaned, mood
+
     async def _execute_tool_call(
         self,
         tool_call: dict[str, Any],
@@ -235,7 +281,8 @@ class AgentOrchestrator:
             timeout: tempo máximo de espera (sobrescreve configuração).
 
         Returns:
-            Dicionário com conversation_id, message, provider, tools_used e sources.
+            Dicionário com conversation_id, message, mood, provider,
+            tools_used e sources.
 
         Raises:
             OrchestratorError: se a mensagem for inválida, o provedor não
@@ -318,19 +365,23 @@ class AgentOrchestrator:
 
             if not tool_calls:
                 # Sem solicitação de ferramenta: resposta final
-                if not content.strip():
+                # Extrai e remove o marcador de humor antes de exibir/persistir.
+                clean_message, mood = self._extract_mood(content)
+
+                if not clean_message:
                     raise OrchestratorError(
                         "O provedor de IA não retornou conteúdo.",
                         status_code=502,
                     )
 
-                # Salva a resposta do assistente no banco
+                # Salva a resposta do assistente no banco (sem o marcador MOOD)
                 if self._conversation_service is not None:
-                    await self._conversation_service.add_message(conv_id, self._user_id, "assistant", content.strip())
+                    await self._conversation_service.add_message(conv_id, self._user_id, "assistant", clean_message)
 
                 return {
                     "conversation_id": conv_id,
-                    "message": content.strip(),
+                    "message": clean_message,
+                    "mood": mood,
                     "provider": result.get("provider", self.provider_name),
                     "tools_used": tools_used,
                     "sources": sources,
@@ -347,9 +398,11 @@ class AgentOrchestrator:
                 tool_result_text = await self._execute_tool_call(tool_call)
                 tool_results.append(tool_result_text)
 
-            # Adiciona a resposta do modelo (sem os blocos TOOL_CALL) e os resultados
-            # das ferramentas ao histórico para o próximo turno.
+            # Adiciona a resposta do modelo (sem os blocos TOOL_CALL nem o
+            # marcador MOOD) e os resultados das ferramentas ao histórico
+            # para o próximo turno.
             clean_content = self._remove_tool_calls(content)
+            clean_content, _ = self._extract_mood(clean_content)
             if clean_content:
                 messages.append({"role": "assistant", "content": clean_content})
 
@@ -363,6 +416,7 @@ class AgentOrchestrator:
                 "Alcancei o limite máximo de chamadas de ferramentas para esta "
                 "conversa. Aqui está o que consegui até agora."
             ),
+            "mood": DEFAULT_MOOD,
             "provider": last_provider,
             "tools_used": tools_used,
             "sources": sources,

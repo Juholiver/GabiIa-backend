@@ -6,6 +6,8 @@ React Native. Nenhum segredo de provedor é exposto ao cliente.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -64,6 +66,14 @@ class ChatResponse(BaseModel):
         ...,
         description="Resposta do assistente em português brasileiro.",
         examples=["Olá! Estou bem, obrigado. Em que posso ajudar você hoje?"],
+    )
+    mood: Literal["feliz", "normal", "brava"] = Field(
+        default="normal",
+        description=(
+            "Humor da resposta usado pelo frontend para trocar o vídeo do "
+            "avatar. Ausente/inválido é normalizado para 'normal'."
+        ),
+        examples=["feliz"],
     )
     provider: str = Field(
         ...,

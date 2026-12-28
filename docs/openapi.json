@@ -1182,6 +1182,20 @@
               "Olá! Estou bem, obrigado. Em que posso ajudar você hoje?"
             ]
           },
+          "mood": {
+            "type": "string",
+            "enum": [
+              "feliz",
+              "normal",
+              "brava"
+            ],
+            "title": "Mood",
+            "description": "Humor da resposta usado pelo frontend para trocar o vídeo do avatar. Ausente/inválido é normalizado para 'normal'.",
+            "default": "normal",
+            "examples": [
+              "feliz"
+            ]
+          },
           "provider": {
             "type": "string",
             "title": "Provider",

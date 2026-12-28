@@ -248,6 +248,102 @@ async def test_orchestrator_chat_empty_content_raises() -> None:
 
 
 # ---------------------------------------------------------------------------
+# Mood (Fase 0 - campo mood no /chat)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_extracts_mood_feliz() -> None:
+    """Marcador MOOD: feliz é removido da mensagem e devolvido à parte."""
+    provider = FakeProvider(response_content="Que bacana! Adorei sua ideia! 😍\n\nMOOD: feliz")
+    orchestrator = AgentOrchestrator(provider=provider)
+
+    result = await orchestrator.chat("Você é incrível!")
+
+    assert result["mood"] == "feliz"
+    assert "MOOD" not in result["message"]
+    assert "Que bacana!" in result["message"]
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_extracts_mood_brava() -> None:
+    provider = FakeProvider(response_content="Olha... 😤 Vou ajudar do mesmo jeito.\nMOOD: brava")
+    orchestrator = AgentOrchestrator(provider=provider)
+
+    result = await orchestrator.chat("Faz logo, você é burra")
+
+    assert result["mood"] == "brava"
+    assert "MOOD" not in result["message"]
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_defaults_mood_when_marker_missing() -> None:
+    """Sem marcador, o mood padrão é 'normal' (compatível com respostas antigas)."""
+    provider = FakeProvider(response_content="A resposta é 42.")
+    orchestrator = AgentOrchestrator(provider=provider)
+
+    result = await orchestrator.chat("Quanto é 6 x 7?")
+
+    assert result["mood"] == "normal"
+    assert result["message"] == "A resposta é 42."
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_invalid_mood_value_falls_back_to_normal() -> None:
+    """Valor inválido é normalizado para 'normal', mas a linha sai da mensagem."""
+    provider = FakeProvider(response_content="Entendi.\nMOOD: euforico")
+    orchestrator = AgentOrchestrator(provider=provider)
+
+    result = await orchestrator.chat("Oi")
+
+    assert result["mood"] == "normal"
+    assert "MOOD" not in result["message"]
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_mood_is_case_insensitive() -> None:
+    provider = FakeProvider(response_content="Tudo certo!\nMOOD: FELIZ")
+    orchestrator = AgentOrchestrator(provider=provider)
+
+    result = await orchestrator.chat("Oi")
+
+    assert result["mood"] == "feliz"
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_mood_only_response_raises_502() -> None:
+    """Resposta contendo apenas o marcador não conta como conteúdo."""
+    provider = FakeProvider(response_content="MOOD: normal")
+    orchestrator = AgentOrchestrator(provider=provider)
+
+    with pytest.raises(OrchestratorError) as exc:
+        await orchestrator.chat("Oi")
+    assert exc.value.status_code == 502
+
+
+def test_chat_endpoint_returns_mood_field() -> None:
+    """O /chat devolve 'mood' (padrão 'normal' quando o modelo não envia)."""
+    mock_session = _get_mock_session()
+    _override_get_db(mock_session)
+    _override_get_current_user()
+    try:
+        provider = FakeProvider(response_content="Olá! Em que posso ajudar?\nMOOD: feliz")
+        with patch("app.agent.orchestrator.get_provider", return_value=provider):
+            client = TestClient(app)
+            response = client.post(
+                "/api/v1/chat",
+                json={"message": "Oi, Gabizinha!"},
+                headers=_auth_headers(),
+            )
+    finally:
+        _clear_overrides()
+    assert response.status_code == 200
+    data = response.json()
+    assert data["mood"] == "feliz"
+    assert "MOOD" not in data["message"]
+
+
+# ---------------------------------------------------------------------------
 # Endpoint via TestClient (mockando get_provider e get_db)
 # ---------------------------------------------------------------------------
 

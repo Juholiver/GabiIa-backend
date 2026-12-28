@@ -121,6 +121,7 @@ Resposta `200`:
 {
   "conversation_id": "550e8400-e29b-41d4-a716-446655440000",
   "message": "Olá! Está sim ☀️ Como posso ajudar você hoje?",
+  "mood": "feliz",
   "provider": "nvidia",
   "tools_used": ["search_weather"],
   "sources": ["https://exemplo.com/fonte"]
@@ -129,6 +130,10 @@ Resposta `200`:
 
 - **Persistência:** envie sempre o `conversation_id` retornado nas mensagens
   seguintes para manter o contexto.
+- `mood`: humor da resposta — `"feliz"`, `"normal"` ou `"brava"` (padrão
+  `"normal"`). O frontend usa este campo para trocar o vídeo do avatar.
+  O valor é produzido pelo modelo via marcador interno `MOOD: ...`, que é
+  **removido** antes de a mensagem chegar ao cliente.
 - `tools_used`: nomes das ferramentas executadas no turno.
 - `sources`: URLs de fontes usadas (busca/notícias), quando houver.
 - Erros: `400` (mensagem inválida), `502`/`503` (provedor), `429` (rate limit).
