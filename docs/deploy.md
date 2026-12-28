@@ -16,6 +16,7 @@ ambiente do provedor de deploy.
 | `CORS_ORIGINS` | Sim | Origens do app/web separadas por vírgula. Nunca `*` em produção |
 | `SECRET_KEY` | **Sim** | Gere com `python -c "import secrets; print(secrets.token_urlsafe(64))"`. Rotacione periodicamente |
 | `DATABASE_URL` | **Sim** | `postgresql+asyncpg://user:senha@host:5432/gabizinha` |
+| `MIGRATIONS_DATABASE_URL` | Não (Neon: sim) | Conexão **direta** (sem `-pooler`) usada só pelas migrations/DDL. Se vazio, usa `DATABASE_URL` |
 | `AI_PROVIDER` | Sim | `nvidia` ou `ollama` |
 | `NVIDIA_API_KEY` | Se `AI_PROVIDER=nvidia` | Chave da NVIDIA. Nunca no Git |
 | `NVIDIA_MODEL` | Se `AI_PROVIDER=nvidia` | ID do modelo (ex.: `meta/llama-3.1-70b-instruct`) |
@@ -117,9 +118,11 @@ Secrets opcionais do repositório GitHub:
 ## 5. Opção A — Render (PaaS)
 
 1. Crie um **Web Service** apontando para o repositório.
-2. **Runtime**: Docker (usa o `backend/Dockerfile`).
-3. **Start command**: `sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT"`.
-   (O Render injeta `$PORT`; adicione `APP_PORT=$PORT` nas variáveis se preferir.)
+2. **Runtime**: Docker — a Render usa o `Dockerfile` da **raiz** do repositório
+   automaticamente (o `backend/Dockerfile` é para CI e docker-compose; ambos
+   são equivalentes e honram `$PORT`).
+3. A **Start Command** não é necessária: o CMD do Dockerfile já roda
+   `alembic upgrade head && uvicorn ... --port ${PORT:-8000}`.
 4. Crie um **PostgreSQL** gerenciado no Render e copie o `DATABASE_URL`
    (formato `postgresql+asyncpg://...`) para as variáveis do Web Service.
 5. Defina `APP_ENV=production` e as variáveis da tabela da seção 1 nos

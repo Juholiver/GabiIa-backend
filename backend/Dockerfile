@@ -24,8 +24,8 @@ RUN useradd --create-home --shell /bin/bash gabizinha && \
     chown -R gabizinha:gabizinha /app
 USER gabizinha
 
-# Expõe a porta da aplicação
+# Porta da aplicação (a Render injeta $PORT; fallback 8000)
 EXPOSE 8000
 
-# Roda migrations e inicia a API
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+# Roda migrations e inicia a API honrando $PORT da plataforma
+CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

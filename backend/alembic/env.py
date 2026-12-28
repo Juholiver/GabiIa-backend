@@ -25,8 +25,12 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
+# URL das migrations: prefere MIGRATIONS_DATABASE_URL (conexão direta do
+# Neon, sem pooler — recomendada para DDL), senão usa DATABASE_URL.
+MIGRATIONS_DATABASE_URL = settings.MIGRATIONS_DATABASE_URL or settings.DATABASE_URL
+
 # Define a URL do banco de dados a partir das settings da aplicação
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+config.set_main_option("sqlalchemy.url", MIGRATIONS_DATABASE_URL)
 
 target_metadata = Base.metadata
 
@@ -69,7 +73,7 @@ async def run_migrations_online() -> None:
     de dados configurado.
     """
     connectable = create_async_engine(
-        settings.DATABASE_URL,
+        MIGRATIONS_DATABASE_URL,
         poolclass=pool.NullPool,
     )
 

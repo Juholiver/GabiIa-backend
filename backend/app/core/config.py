@@ -69,6 +69,9 @@ class Settings(BaseSettings):
 
     # Banco de dados (Fase 7)
     DATABASE_URL: str = "postgresql+asyncpg://gabizinha:gabizinha@localhost:5432/gabizinha"
+    # Conexão DIRETA (sem -pooler) para migrations/DDL no Neon. Se vazio,
+    # usa DATABASE_URL. Em produção com Neon, aponte para a URL direta.
+    MIGRATIONS_DATABASE_URL: str = ""
 
     # Tarefas e lembretes (Fase 8)
     DEFAULT_TIMEZONE: str = "America/Sao_Paulo"
