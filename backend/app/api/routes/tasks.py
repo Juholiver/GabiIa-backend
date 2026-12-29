@@ -42,6 +42,19 @@ async def list_tasks(
 
 
 @router.get(
+    "/tasks/due-reminders",
+    summary="Obter lembretes vencidos",
+    description="Retorna lembretes vencidos para disparo de notificação (preparação para Fase futura).",
+)
+async def get_due_reminders(
+    service: TaskService = Depends(_get_task_service),
+    user_id: str = Depends(get_current_user),
+) -> list[dict]:
+    """Retorna lembretes vencidos para notificação."""
+    return await service.get_due_reminders(user_id)
+
+
+@router.get(
     "/tasks/{task_id}",
     summary="Obter uma tarefa",
     description="Retorna uma tarefa específica do usuário.",
@@ -127,19 +140,6 @@ async def delete_task(
     deleted = await service.delete_user_task(task_id, user_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Tarefa não encontrada")
-
-
-@router.get(
-    "/tasks/due-reminders",
-    summary="Obter lembretes vencidos",
-    description="Retorna lembretes vencidos para disparo de notificação (preparação para Fase futura).",
-)
-async def get_due_reminders(
-    service: TaskService = Depends(_get_task_service),
-    user_id: str = Depends(get_current_user),
-) -> list[dict]:
-    """Retorna lembretes vencidos para notificação."""
-    return await service.get_due_reminders(user_id)
 
 
 @router.post(

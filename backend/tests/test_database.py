@@ -10,6 +10,7 @@ from datetime import datetime, UTC
 from collections.abc import AsyncGenerator
 
 import asyncio
+import uuid
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -278,6 +279,31 @@ async def test_conversation_service_dict_output(
     # Deleta
     deleted = await service.delete_user_conversation(conv.id, "user-1")
     assert deleted is True
+
+
+@pytest.mark.asyncio
+async def test_conversation_service_messages_missing_or_foreign_returns_none(
+    db_session: AsyncSession,
+) -> None:
+    """Contrato de GET /conversations/{id}: None -> 404 para ausente/alheia."""
+    repo = ConversationRepository(db_session)
+    service = ConversationService(repo)
+
+    conv_id, _ = await service.get_or_create_conversation("user-1")
+
+    # Conversa existente do próprio usuário, ainda sem mensagens -> lista vazia
+    assert await service.get_conversation_messages(conv_id, "user-1") == []
+
+    # Conversa de outro usuário -> None (mesmo resultado da inexistente)
+    assert await service.get_conversation_messages(conv_id, "user-2") is None
+
+    # Conversa inexistente -> None
+    inexistente = str(uuid.uuid4())
+    assert await service.get_conversation_messages(inexistente, "user-1") is None
+
+    # Após excluir, deixa de existir -> None
+    await service.delete_user_conversation(conv_id, "user-1")
+    assert await service.get_conversation_messages(conv_id, "user-1") is None
 
 
 # ---------------------------------------------------------------------------

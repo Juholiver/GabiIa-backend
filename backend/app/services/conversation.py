@@ -58,8 +58,16 @@ class ConversationService:
         conversation_id: str,
         user_id: str,
         limit: int = 20,
-    ) -> list[dict]:
-        """Retorna mensagens de uma conversa como dicionários."""
+    ) -> list[dict] | None:
+        """Retorna mensagens de uma conversa como dicionários.
+
+        Retorna ``None`` quando a conversa não existe ou pertence a outro
+        usuário (a rota traduz em 404, conforme ``docs/api.md``).
+        """
+        conversation = await self._repo.get_conversation(conversation_id, user_id)
+        if conversation is None:
+            return None
+
         messages = await self._repo.get_messages(conversation_id, user_id, limit)
         return [
             {

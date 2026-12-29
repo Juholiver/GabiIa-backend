@@ -316,8 +316,11 @@ class AgentOrchestrator:
             # Cria/obtém a conversa
             conv_id, _ = await self._conversation_service.get_or_create_conversation(self._user_id, conversation_id)
             # Recupera mensagens anteriores como contexto limitado
-            previous_messages = await self._conversation_service.get_conversation_messages(
-                conv_id, self._user_id, limit=10
+            previous_messages = (
+                await self._conversation_service.get_conversation_messages(
+                    conv_id, self._user_id, limit=10
+                )
+                or []
             )
             # Envia ao provider apenas role/content: os dicts do banco têm
             # campos extras (id, created_at) que a API rejeita com 422
