@@ -311,6 +311,21 @@ async def test_orchestrator_mood_is_case_insensitive() -> None:
 
 
 @pytest.mark.asyncio
+async def test_orchestrator_mood_marker_with_crlf_is_removed() -> None:
+    """Marcador em linha com fim de linha CRLF (\\r\\n) também é extraído."""
+    provider = FakeProvider(
+        response_content="Aaaah, obrigada! 😍\r\n\r\nMOOD: feliz\r\n"
+    )
+    orchestrator = AgentOrchestrator(provider=provider)
+
+    result = await orchestrator.chat("Você é muito atenciosa")
+
+    assert result["mood"] == "feliz"
+    assert "MOOD" not in result["message"]
+    assert "Aaaah" in result["message"]
+
+
+@pytest.mark.asyncio
 async def test_orchestrator_mood_only_response_raises_502() -> None:
     """Resposta contendo apenas o marcador não conta como conteúdo."""
     provider = FakeProvider(response_content="MOOD: normal")
