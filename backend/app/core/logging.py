@@ -13,8 +13,11 @@ from typing import Any
 import structlog
 
 
-def _redact_secrets(event_dict: dict[str, Any]) -> dict[str, Any]:
-    """Remove possíveis chaves de API e segredos dos eventos de log."""
+def _redact_secrets(_logger: object, _method_name: str, event_dict: dict[str, Any]) -> dict[str, Any]:
+    """Remove possíveis chaves de API e segredos dos eventos de log.
+
+    Assinatura de processor do structlog: `(logger, method_name, event_dict)`.
+    """
 
     keys_to_redact = [
         "api_key",

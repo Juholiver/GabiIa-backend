@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
 
 from app.api.deps import get_app_name
-from app.api.routes import chat, conversations, health, memory, providers, skills, tasks
+from app.api.routes import chat, conversations, health, memory, providers, skills, tasks, tts
 from app.auth.router import router as auth_router
 from app.core.config import settings
 from app.core.logging import setup_logging
@@ -60,6 +60,7 @@ app.include_router(chat.router, prefix=settings.API_PREFIX)
 app.include_router(conversations.router, prefix=settings.API_PREFIX)
 app.include_router(memory.router, prefix=settings.API_PREFIX)
 app.include_router(tasks.router, prefix=settings.API_PREFIX)
+app.include_router(tts.router, prefix=settings.API_PREFIX)
 
 
 @app.get("/", include_in_schema=False)

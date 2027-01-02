@@ -22,3 +22,6 @@ passlib[bcrypt]>=1.7.4,<2.0
 slowapi>=0.1.9,<0.2.0
 structlog>=24.1.0,<25.0
 email-validator>=2.2.0,<3.0
+
+# Voz da Gabizinha (TTS, não exige chave da Microsoft)
+edge-tts>=7.4.3,<8.0
